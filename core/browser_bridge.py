@@ -35,7 +35,7 @@ CONNECTED_WITHIN_S = 45       # extension counts as connected if it polled this 
 
 ACTIONS = {"open_url", "search", "scroll", "click", "new_tab", "close_tab", "next_tab", "prev_tab",
            "back", "forward", "reload", "switch_tab", "page_text",
-           "mute_tabs", "unmute_tabs", "close_duplicates"}
+           "mute_tabs", "unmute_tabs", "close_duplicates", "reader_view", "check_page", "freeze_tabs", "restore_tabs", "read_later"}
 
 
 def _store() -> Path:

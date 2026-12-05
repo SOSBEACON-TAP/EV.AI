@@ -9,7 +9,8 @@ async function refresh() {
   $("askBox").hidden = !t;
   let up = false;
   try { up = (await fetch(BASE + "/ping", { signal: AbortSignal.timeout(2000) })).ok; } catch (e) {}
-  $("status").innerHTML = up ? '<span class="ok">EV AI is running</span>' : '<span class="bad">EV AI is not running. Open it first.</span>';
+  $("status").className = "chip " + (up ? "ok" : "bad");
+  $("status").textContent = up ? (t ? "Connected to EV AI" : "EV AI is running, not paired") : "EV AI is not running";
 }
 
 $("pair").onclick = async () => {
@@ -18,8 +19,8 @@ $("pair").onclick = async () => {
       body: JSON.stringify({ code: $("code").value.trim() }) });
     const d = await r.json();
     if (d.token) { await chrome.storage.local.set({ token: d.token }); $("code").value = ""; }
-    else $("status").innerHTML = '<span class="bad">Wrong code (5 wrong tries lock it for a minute).</span>';
-  } catch (e) { $("status").innerHTML = '<span class="bad">Cannot reach EV AI. Is it running?</span>'; }
+    else { $("status").className = "chip bad"; $("status").textContent = "Wrong code (5 wrong tries lock it)"; }
+  } catch (e) { { $("status").className = "chip bad"; $("status").textContent = "Cannot reach EV AI"; } }
   refresh();
 };
 
@@ -63,8 +64,8 @@ $("focus").addEventListener("click", async () => {
   const on = !!(await chrome.storage.session.get(key))[key];
   const target = { tabId: tab.id };
   try {
-    if (on) { await chrome.scripting.removeCSS({ target, files: ["focus.css"] }); await chrome.storage.session.remove(key); $("focus").textContent = "Focus this page (hide distractions)"; }
-    else { await chrome.scripting.insertCSS({ target, files: ["focus.css"] }); await chrome.storage.session.set({ [key]: true }); $("focus").textContent = "Focus is ON (click to undo)"; }
+    if (on) { await chrome.scripting.removeCSS({ target, files: ["focus.css"] }); await chrome.storage.session.remove(key); $("focus").textContent = "Focus page"; }
+    else { await chrome.scripting.insertCSS({ target, files: ["focus.css"] }); await chrome.storage.session.set({ [key]: true }); $("focus").textContent = "Focus ON (undo)"; }
   } catch (e) { $("focus").textContent = "Can't focus this page"; }
 });
 
@@ -98,15 +99,8 @@ $("copylink").onclick = async () => {
 
 
 // Kill switch: while paused, EV AI cannot click, switch tabs or open pages in this browser.
-async function showPause() {
-  const on = !!(await chrome.storage.local.get("paused")).paused;
-  $("pause").textContent = on ? "EV control is PAUSED (click to resume)" : "Pause EV control of this browser";
-}
-$("pause").onclick = async () => {
-  const on = !!(await chrome.storage.local.get("paused")).paused;
-  await chrome.runtime.sendMessage({ type: "pause", on: !on });
-  showPause(); showActivity();
-};
+async function showPause() { $("pauseSw").checked = !!(await chrome.storage.local.get("paused")).paused; }
+$("pauseSw").onchange = async () => { await chrome.runtime.sendMessage({ type: "pause", on: $("pauseSw").checked }); showActivity(); };
 showPause();
 
 // Tab time machine: click a closed tab to open it again.
@@ -144,3 +138,63 @@ async function showActivity() {
 }
 showClosed();
 showActivity();
+
+
+// ---- tabs (Control / Tabs / Activity)
+for (const n of ["control", "tabs", "log"]) {
+  $("t_" + n).onclick = () => {
+    for (const m of ["control", "tabs", "log"]) { $("p_" + m).hidden = m !== n; $("t_" + m).classList.toggle("on", m === n); }
+    if (n === "tabs") { showFrozen(); showLater(); showClosed(); } else if (n === "log") showActivity();
+  };
+}
+
+// ---- Ask EV button on selected text
+chrome.storage.local.get("pillOn").then((r) => { $("pillSw").checked = !!r.pillOn; });
+$("pillSw").onchange = () => chrome.storage.local.set({ pillOn: $("pillSw").checked });
+
+// ---- this page: reader view and safety check
+$("reader").onclick = async () => {
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  if (!tab || !/^https?:/.test(tab.url || "")) { $("checkOut").textContent = "Open a normal web page first."; return; }
+  await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["reader.js"] });
+  window.close();
+};
+$("check").onclick = async () => {
+  $("checkOut").textContent = "Checking…";
+  const r = await chrome.runtime.sendMessage({ type: "check" });
+  $("checkOut").textContent = (r && r.text) || "I can't check this page.";
+};
+
+// ---- tab tools: read later, freeze / restore a whole window
+const ago2 = (ms) => ago(ms);
+$("later").onclick = async () => { const r = await chrome.runtime.sendMessage({ type: "later" }); $("tabNote").textContent = r && r.ok ? "Saved to Read later." : "Open a normal web page first."; showLater(); };
+$("freeze").onclick = async () => {
+  const r = await chrome.runtime.sendMessage({ type: "freeze", close: true });
+  $("tabNote").textContent = r && r.n ? "Froze " + r.n + " tab(s). Restore them below." : "No normal tabs to freeze.";
+  showFrozen();
+};
+function listRow(box, title, sub, onclick, onremove) {
+  const b = document.createElement("button");
+  b.className = "row"; b.textContent = title;
+  const s = document.createElement("small"); s.textContent = sub; b.appendChild(s);
+  b.onclick = onclick;
+  box.appendChild(b);
+}
+async function showFrozen() {
+  const { frozen = [] } = await chrome.storage.local.get("frozen");
+  const box = $("frozen"); box.textContent = "";
+  if (!frozen.length) { box.textContent = "No frozen windows."; return; }
+  for (const f of frozen) listRow(box, f.tabs.length + " tabs: " + f.tabs[0].title, ago(f.at) + " - click to restore",
+    async () => { await chrome.runtime.sendMessage({ type: "restore", id: f.id }); showFrozen(); });
+}
+async function showLater() {
+  const { later = [] } = await chrome.storage.local.get("later");
+  const box = $("laterList"); box.textContent = "";
+  if (!later.length) { box.textContent = "Nothing saved."; return; }
+  for (const t of later.slice(0, 15)) listRow(box, t.title, new URL(t.url).hostname + " - click to open and remove",
+    async () => {
+      const { later: cur = [] } = await chrome.storage.local.get("later");
+      await chrome.storage.local.set({ later: cur.filter((x) => x.url !== t.url) });
+      chrome.tabs.create({ url: t.url }); showLater();
+    });
+}

@@ -34,6 +34,7 @@ DEFAULTS = {
     "observe_interval_s": 20,    # how often Observation mode glances at the screen
     "context_aware": False,       # look at which program is in front and offer help now and then (off until you turn it on)
     "compute_scopes": {},        # Compute: what the phone may do (a scope set to false is refused); empty = everything allowed
+    "call_route": "auto",        # Call phone: auto (this computer when it can, else the phone) | computer | phone
     "compute_minutes": 30,       # Compute: how long one allowed session lasts
     "trust_level": "balanced",   # careful | balanced | trusting: how much EV may do without asking (EV BRAIN)
     "tars_humor": 75,            # Tars mode: how funny (percent)

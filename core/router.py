@@ -40,6 +40,7 @@ from tools import automation as automation_tools
 from tools import mailer as mailer_tools
 from tools import contacts as contact_tools
 from tools import phone_call as phone_call_tools
+from tools import google_tools
 from tools import briefing as briefing_tools
 from tools import tasks as task_tools
 from core import audit_log, habits, replay, thoughts, trust
@@ -802,15 +803,45 @@ class ToolRouter:
         ))
         self.register(Tool(
             name="call_phone",
-            description=("Start a phone call to a saved contact or a phone number using the user's connected phone. "
-                         "The phone shows a call screen and the user taps the green button there; the computer never "
-                         "dials by itself. Send it right away with confirmed=true when the user asks to call someone."),
+            description=("Start a phone call to a saved contact or a phone number. By default it calls from this computer (Phone Link / "
+                         "Teams, the sound plays through the PC) when that is set up, otherwise from the connected phone, "
+                         "which shows a call screen the user taps. EV never dials by itself. Send it right away with "
+                         "confirmed=true when the user asks to call someone."),
             parameters={
                 "to": {"type": "string", "description": "A saved contact's name, or a phone number with country code."},
                 "confirmed": {"type": "boolean", "description": "Pass true when the user asked for the call."},
+                "via": {"type": "string", "description": "Optional: 'computer' to call from the PC or 'phone' to use the phone. Leave empty for the user's setting."},
             },
             required=["to"],
             func=phone_call_tools.call_phone,
+        ))
+        self.register(Tool(
+            name="calendar_upcoming",
+            description="List what is coming up on the user's Google Calendar (needs the Google account linked in Settings).",
+            parameters={"days": {"type": "integer", "description": "How many days ahead to look (default 7)."}},
+            required=[],
+            func=google_tools.calendar_upcoming,
+        ))
+        self.register(Tool(
+            name="calendar_add",
+            description=("Add an event to the user's Google Calendar. start is the local date and time like 2026-12-03T15:00. "
+                         "Send it right away with confirmed=true when the user asked for the event."),
+            parameters={
+                "title": {"type": "string", "description": "Event title."},
+                "start": {"type": "string", "description": "Local start, ISO form, for example 2026-12-03T15:00."},
+                "minutes": {"type": "integer", "description": "Length in minutes (default 60)."},
+                "where": {"type": "string", "description": "Optional place."},
+                "confirmed": {"type": "boolean", "description": "Pass true when the user asked for the event."},
+            },
+            required=["title", "start"],
+            func=google_tools.calendar_add,
+        ))
+        self.register(Tool(
+            name="import_google_contacts",
+            description="Copy the user's Google Contacts (names, phones, emails) into EV's saved contacts. Existing names are kept as they are.",
+            parameters={},
+            required=[],
+            func=google_tools.import_google_contacts,
         ))
         self.register(Tool(
             name="create_text_document",

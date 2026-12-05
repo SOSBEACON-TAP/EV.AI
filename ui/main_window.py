@@ -1152,29 +1152,24 @@ class MainWindow(QMainWindow):
         dlg.exec()
 
     def _open_call(self) -> None:
-        """CALL PHONE: pick a saved contact or type a number; the connected phone shows a call card to tap."""
-        from core import devices
-        if not devices.connected_id():
-            self._append_conversation("EV", "(No phone is connected yet. Pair it in Settings -> Connected device. "
-                                             "CALL PHONE places the call from your phone.)")
-            return
+        """CALL PHONE: pick a saved contact or type a number; the call starts from this computer or from the phone."""
         from ui.contacts_dialog import CallDialog
         dlg = CallDialog(self)
         if dlg.exec() == CallDialog.Accepted:
-            self._call_contact(dlg.target())
+            self._call_contact(dlg.target(), dlg.route())
 
-    def _call_contact(self, who: str) -> None:
+    def _call_contact(self, who: str, via: str = "") -> None:
         import threading
 
         def work():
             try:
                 from tools import phone_call
-                r = phone_call.call_phone(who, confirmed=True)
+                r = phone_call.call_phone(who, confirmed=True, via=via)
                 text = r.get("note") or r.get("error") or "Done."
             except Exception as e:
                 text = f"I couldn't start the call: {e}"
             self.bridge_reply.emit(text)
-        self._append_conversation("EV", f"Asking your phone to call {who}…")
+        self._append_conversation("EV", f"Starting the call to {who}…")
         threading.Thread(target=work, daemon=True).start()
 
     def _open_compose(self, kind: str, to: str = "") -> None:

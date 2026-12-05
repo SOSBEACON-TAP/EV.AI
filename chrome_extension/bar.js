@@ -20,6 +20,7 @@
       input { flex: 1; min-width: 0; background: transparent; border: 0; outline: 0; color: inherit; font: inherit; }
       input::placeholder { color: #7a93a3; }
       .x { all: unset; cursor: pointer; color: #7a93a3; padding: 2px 6px; border-radius: 6px; }
+      .x.live { color: #ff5a6a; animation: pulse 1s ease-in-out infinite; }
       .x:hover { color: #fff; background: rgba(255, 255, 255, .08); }
       .chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 14px 10px; }
       .chip { all: unset; cursor: pointer; font-size: 12px; color: #4cc9f0; padding: 4px 10px; border-radius: 999px;
@@ -31,7 +32,7 @@
       .row { display: flex; gap: 8px; margin-top: 10px; }
     </style>
     <div class="wrap">
-      <div class="glass bar"><span class="dot" id="dot"></span><input id="q" placeholder="Ask EV about this page…  (Esc closes)" autocomplete="off" spellcheck="false"><button class="x" id="close" title="Close">✕</button></div>
+      <div class="glass bar"><span class="dot" id="dot"></span><input id="q" placeholder="Ask EV about this page…  (Esc closes)" autocomplete="off" spellcheck="false"><button class="x" id="mic" title="Speak your question">🎤</button><button class="x" id="close" title="Close">✕</button></div>
       <div class="glass chips" id="chips" style="margin-top:8px;padding-top:10px"></div>
       <div class="glass panel" id="panel" hidden><div class="tag">EV</div><div id="text"></div><div class="row"><button class="chip" id="copy">Copy</button></div></div>
     </div>`;
@@ -50,6 +51,7 @@
     const items = [["Summarize this page", "Summarize this page in a few short points."],
                    ["Key facts", "List the key facts and numbers on this page."]];
     if (selection()) items.unshift(["Explain the selection", "Explain this in simple words: " + selection()]);
+    items.push(["Reader view", "/reader"], ["Check this page", "/check"]);
     items.push([paused ? "Resume EV control" : "Pause EV control", paused ? "/resume" : "/pause"]);
     for (const [label, q] of items) {
       const b = document.createElement("button");
@@ -71,6 +73,8 @@
       $("q").value = ""; chips();
       return;
     }
+    if (q === "/reader") { closeBar(); chrome.runtime.sendMessage({ type: "reader" }); return; }
+    if (q === "/check") { show("Checking this page…"); const r = await chrome.runtime.sendMessage({ type: "check" }); show((r && r.text) || "I can't check this page."); $("q").value = ""; return; }
     const sel = selection();
     show("EV is reading the page…");
     try {
@@ -94,16 +98,43 @@
     $("panel").hidden = true;
     $("q").value = "";
     $("q").focus();
+    let pre = {};
+    try { pre = (await chrome.runtime.sendMessage({ type: "prefill" })) || {}; } catch (e) {}   // set by the Ask EV pill or a voice command
+    if (pre.show) show(pre.show);
+    else if (pre.question) { $("q").value = pre.question; submit(); }
   }
-  function closeBar() { open = false; host.remove(); }
+  function closeBar() { open = false; if (rec) rec.stop(); host.remove(); }
 
   $("q").addEventListener("keydown", (e) => {
     if (e.key === "Enter") { e.preventDefault(); submit(); }
     else if (e.key === "Escape") { e.preventDefault(); closeBar(); }
   });
   $("close").onclick = closeBar;
+
+  // Voice: speak instead of typing. Chrome's own speech recognition turns your voice into text; Chrome asks for the microphone once per site.
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  let rec = null;
+  if (!SR) $("mic").hidden = true;
+  $("mic").onclick = () => {
+    if (rec) { rec.stop(); return; }
+    rec = new SR();
+    rec.lang = navigator.language || "en-US"; rec.interimResults = true; rec.maxAlternatives = 1;
+    let finalText = "";
+    rec.onstart = () => { $("mic").classList.add("live"); $("q").placeholder = "Listening…"; };
+    rec.onresult = (e) => {
+      let t = "";
+      for (const r of e.results) { t += r[0].transcript; if (r.isFinal) finalText = t; }
+      $("q").value = t;
+    };
+    rec.onerror = (e) => { show(e.error === "not-allowed" ? "Chrome blocked the microphone for this site. Click the lock icon in the address bar and allow the microphone, then try again." : "I couldn't hear that (" + e.error + ")."); };
+    rec.onend = () => {
+      $("mic").classList.remove("live"); $("q").placeholder = "Ask EV about this page…  (Esc closes)"; rec = null;
+      if (finalText.trim()) { $("q").value = finalText.trim(); submit(); }
+    };
+    try { rec.start(); } catch (e) { rec = null; }
+  };
   $("copy").onclick = async () => { try { await navigator.clipboard.writeText($("text").textContent); $("copy").textContent = "Copied"; } catch (e) { $("copy").textContent = "Can't copy"; } };
 
-  window.__evBar = { toggle: () => (open ? closeBar() : openBar()) };
+  window.__evBar = { toggle: () => (open ? closeBar() : openBar()), open: () => openBar() };
   openBar();
 })();

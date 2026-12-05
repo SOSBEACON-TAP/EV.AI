@@ -187,8 +187,17 @@ class CallDialog(QDialog):
         self.who.setCurrentIndex(-1)
         self.who.lineEdit().setPlaceholderText("Mom, or +91 98765 43210")
         lay.addWidget(self.who)
-        info = QLabel("Your phone (the one connected to EV) shows a call screen. Tap the green button there to place the call. "
-                      "EV never dials by itself.")
+        lay.addWidget(QLabel("Call from"))
+        self.where = QComboBox()
+        self.where.addItem("Automatic (this computer if it can, else my phone)", "auto")
+        self.where.addItem("This computer (Phone Link, Teams or Skype)", "computer")
+        self.where.addItem("My phone (it shows a call screen to tap)", "phone")
+        i = self.where.findData(user_prefs.get("call_route"))
+        self.where.setCurrentIndex(max(0, i))
+        lay.addWidget(self.where)
+        info = QLabel("From this computer, Windows opens your calling app with the number ready and the sound plays through the PC "
+                      "(install Microsoft Phone Link and pair your phone once). From the phone, tap the green button on the call "
+                      "screen. EV never dials by itself.")
         info.setWordWrap(True)
         lay.addWidget(info)
         self.note = QLabel("")
@@ -200,6 +209,11 @@ class CallDialog(QDialog):
         go.setDefault(True)
         go.clicked.connect(self._ok)
         lay.addWidget(go)
+
+    def route(self) -> str:
+        r = str(self.where.currentData() or "auto")
+        user_prefs.set_value("call_route", r)
+        return r
 
     def target(self) -> str:
         idx = self.who.currentIndex()

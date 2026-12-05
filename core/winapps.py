@@ -102,3 +102,15 @@ def whatsapp_desktop_installed(refresh: bool = False) -> bool:
                  or _has_files("whatsapp") or _powershell_has_package("whatsapp"))
     _cache["whatsapp"] = found
     return found
+
+
+def computer_calling_available(refresh: bool = False) -> bool:
+    """True when this PC can place a phone call by itself: something is registered for tel: links (Phone Link,
+    Teams, Skype ...) or the Phone Link app (Microsoft.YourPhone) is installed."""
+    if not refresh and "tel" in _cache:
+        return _cache["tel"]
+    found = False
+    if sys.platform == "win32":
+        found = _registry_protocol("tel") or _registry_has_package("yourphone") or _registry_has_package("phonelink")
+    _cache["tel"] = found
+    return found

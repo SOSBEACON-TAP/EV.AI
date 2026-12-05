@@ -1,49 +1,80 @@
 <!doctype html>
 <meta charset="utf-8">
 <style>
-  body { width: 340px; margin: 0; padding: 14px; background: #0a0f14; color: #cfe8f5; font: 13px Segoe UI, sans-serif; }
-  h1 { font-size: 15px; margin: 0 0 4px; letter-spacing: 2px; color: #4cc9f0; }
-  .head { display: flex; align-items: center; justify-content: space-between; }
-  .logo { width: 40px; height: 40px; animation: spin 14s linear infinite; }   /* the EV ring turns slowly */
+  :root { --bg:#0a0f14; --card:rgba(18,32,44,.7); --line:#1d3647; --acc:#4cc9f0; --red:#ff5a6a; --txt:#cfe8f5; --dim:#7a93a3; }
+  * { box-sizing: border-box; }
+  body { width: 360px; margin: 0; padding: 14px; background: radial-gradient(120% 80% at 50% 0%, #10202c 0%, var(--bg) 60%); color: var(--txt); font: 13px "Segoe UI", system-ui, sans-serif; }
+  .head { display: flex; align-items: center; gap: 12px; }
+  .logo { width: 52px; height: 52px; flex: none; filter: drop-shadow(0 0 8px rgba(76,201,240,.45)); }
+  .ring { transform-origin: 32px 32px; animation: spin linear infinite; }        /* every ring turns on its own */
+  .core { transform-origin: 32px 32px; animation: pulse 2.4s ease-in-out infinite; }
   @keyframes spin { to { transform: rotate(360deg); } }
-  button.danger { background: #4a1414; border-color: #ff5a5a; }
-  button.danger:hover { background: #6a1c1c; }
-  details { margin-top: 10px; color: #9fb7c6; }
-  summary { cursor: pointer; color: #4cc9f0; letter-spacing: 1px; font-size: 12px; }
-  .row { display: block; width: 100%; box-sizing: border-box; margin: 4px 0 0; padding: 6px 8px; border-radius: 6px; border: 1px solid #234;
-    background: #0f1a22; color: #cfe8f5; font-size: 12px; text-align: left; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .row small { display: block; color: #7a93a3; }
-  .log { font-size: 12px; margin: 3px 0; color: #9fb7c6; }
-  small { color: #7a93a3; }
-  input, textarea, button { width: 100%; box-sizing: border-box; margin-top: 8px; padding: 8px; border-radius: 6px;
-    border: 1px solid #234; background: #0f1a22; color: #cfe8f5; font: inherit; }
-  button { background: #12445a; cursor: pointer; border-color: #4cc9f0; }
+  @keyframes pulse { 50% { transform: scale(.7); opacity: .6; } }
+  h1 { font-size: 16px; margin: 0; letter-spacing: 3px; color: var(--acc); }
+  .chip { display: inline-block; margin-top: 3px; padding: 2px 9px; border-radius: 999px; font-size: 11px; border: 1px solid var(--line); background: var(--card); }
+  .ok { color: #43d17a; border-color: #1f6b43; } .bad { color: #ff7b7b; border-color: #6b2a2a; }
+  nav { display: flex; gap: 4px; margin: 12px 0 8px; padding: 3px; border-radius: 10px; background: var(--card); border: 1px solid var(--line); }
+  nav button { flex: 1; margin: 0; border: 0; background: transparent; color: var(--dim); padding: 6px; border-radius: 8px; letter-spacing: 1px; font-size: 11px; }
+  nav button.on { background: #12445a; color: #fff; }
+  .pane[hidden] { display: none; }
+  .card { margin-top: 8px; padding: 10px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  small { color: var(--dim); }
+  input, textarea, button { width: 100%; margin-top: 6px; padding: 8px; border-radius: 8px; border: 1px solid var(--line); background: #0f1a22; color: var(--txt); font: inherit; }
+  button { background: #12445a; border-color: var(--acc); cursor: pointer; transition: background .15s; }
   button:hover { background: #1a5c78; }
-  #answer { margin-top: 10px; white-space: pre-wrap; line-height: 1.4; }
-  #status { margin: 6px 0; }
-  .ok { color: #43d17a; } .bad { color: #ff7b7b; }
+  button.ghost { background: transparent; border-color: var(--line); }
+  button.danger { background: #4a1414; border-color: var(--red); } button.danger:hover { background: #6a1c1c; }
+  .grid button { margin-top: 0; font-size: 12px; }
+  .sw { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .sw input { display: none; }
+  .sw > span:first-child { flex: 1; min-width: 0; }
+  .sw label { display: block; position: relative; border: 1px solid var(--line); width: 38px; height: 20px; flex: none; border-radius: 99px; background: #26394a; cursor: pointer; transition: .2s; }
+  .sw label::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #cfe8f5; transition: .2s; }
+  .sw input:checked + label { background: var(--acc); } .sw input:checked + label::after { transform: translateX(18px); background: #04202b; }
+  .row { display: block; width: 100%; margin: 4px 0 0; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line); background: #0f1a22; color: var(--txt);
+    font-size: 12px; text-align: left; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row small { display: block; }
+  .log { font-size: 12px; margin: 3px 0; color: #9fb7c6; }
+  h2 { margin: 0 0 4px; font-size: 11px; letter-spacing: 2px; color: var(--acc); font-weight: 600; }
+  #answer, #checkOut { margin-top: 8px; white-space: pre-wrap; line-height: 1.4; }
 </style>
-<div class="head"><div><h1>EV AI</h1>
-<small>Talks only to EV AI on this computer.</small></div><img class="logo" src="icons/icon48.png" alt=""></div>
-<div id="status"></div>
-<div id="shorts" style="margin:4px 0 8px;color:#4cc9f0;"></div>
-<button id="pause" class="danger">Pause EV control of this browser</button>
-<small>Shortcut on any page: <b>Ctrl+Shift+Space</b> opens the EV command bar.</small>
-<button id="focus">Focus this page (hide distractions)</button>
-<button id="mute">Mute all noisy tabs</button>
-<button id="dupes">Close duplicate tabs</button>
-<button id="copylink">Copy clean link (no tracking)</button>
-<div id="pairBox">
-  <small>Open EV AI, Settings, Chrome, and type the 6-digit code here:</small>
-  <input id="code" inputmode="numeric" maxlength="6" placeholder="123456">
-  <button id="pair">Pair with EV AI</button>
+<div class="head">
+  <svg class="logo" viewBox="0 0 64 64" aria-hidden="true"><g transform="rotate(0 32 32)"><g class="ring" style="animation-duration:9s;animation-direction:normal"><ellipse cx="32" cy="32" rx="28" ry="9" fill="none" stroke="#ff4d5e" stroke-width="1.6" opacity=".9"/><circle cx="60" cy="32" r="2.2" fill="#ff4d5e"/></g></g><g transform="rotate(60 32 32)"><g class="ring" style="animation-duration:13s;animation-direction:reverse"><ellipse cx="32" cy="32" rx="28" ry="9" fill="none" stroke="#4cc9f0" stroke-width="1.6" opacity=".9"/><circle cx="60" cy="32" r="2.2" fill="#4cc9f0"/></g></g><g transform="rotate(120 32 32)"><g class="ring" style="animation-duration:17s;animation-direction:normal"><ellipse cx="32" cy="32" rx="24" ry="7" fill="none" stroke="#ff4d5e" stroke-width="1.6" opacity=".9"/><circle cx="56" cy="32" r="2.2" fill="#ff4d5e"/></g></g><g transform="rotate(30 32 32)"><g class="ring" style="animation-duration:11s;animation-direction:reverse"><ellipse cx="32" cy="32" rx="24" ry="7" fill="none" stroke="#4cc9f0" stroke-width="1.6" opacity=".9"/><circle cx="56" cy="32" r="2.2" fill="#4cc9f0"/></g></g><g transform="rotate(90 32 32)"><g class="ring" style="animation-duration:7s;animation-direction:normal"><ellipse cx="32" cy="32" rx="19" ry="6" fill="none" stroke="#ff4d5e" stroke-width="1.6" opacity=".9"/><circle cx="51" cy="32" r="2.2" fill="#ff4d5e"/></g></g><g transform="rotate(150 32 32)"><g class="ring" style="animation-duration:15s;animation-direction:normal"><ellipse cx="32" cy="32" rx="19" ry="6" fill="none" stroke="#4cc9f0" stroke-width="1.6" opacity=".9"/><circle cx="51" cy="32" r="2.2" fill="#4cc9f0"/></g></g><circle class="core" cx="32" cy="32" r="5.5" fill="#eaffff"/><circle cx="32" cy="32" r="9" fill="none" stroke="#4cc9f0" stroke-width=".8" opacity=".6"/></svg>
+  <div><h1>EV AI</h1><span id="status" class="chip">Checking…</span></div>
 </div>
-<div id="askBox" hidden>
-  <textarea id="q" rows="3" placeholder="Ask EV about this page… (e.g. Summarise this page)"></textarea>
-  <button id="ask">Ask EV about this page</button>
-  <button id="unpair" style="background:transparent;border-color:#345;">Unpair</button>
-  <div id="answer"></div>
-</div>
-<details id="closedBox"><summary>RECENTLY CLOSED TABS</summary><div id="closed"></div></details>
-<details id="actBox"><summary>WHAT EV DID IN CHROME</summary><div id="activity"></div></details>
+<nav><button id="t_control" class="on">CONTROL</button><button id="t_tabs">TABS</button><button id="t_log">ACTIVITY</button></nav>
+
+<section id="p_control" class="pane">
+  <div class="card"><h2>TODAY</h2><div id="shorts"></div></div>
+  <div class="card">
+    <div class="sw"><span>Pause EV control of this browser<br><small>Ctrl+Shift+Space opens the EV bar</small></span><span><input type="checkbox" id="pauseSw"><label for="pauseSw"></label></span></div>
+    <div class="sw" style="margin-top:10px"><span>"Ask EV" button on selected text<br><small>Off until you turn it on</small></span><span><input type="checkbox" id="pillSw"><label for="pillSw"></label></span></div>
+    <button id="pause" hidden></button>
+  </div>
+  <div class="card"><h2>THIS PAGE</h2>
+    <div class="grid"><button id="reader">Reader view</button><button id="check">Safety check</button>
+    <button id="focus">Focus page</button><button id="copylink">Clean link</button></div>
+    <div id="checkOut"></div>
+  </div>
+  <div id="pairBox" class="card"><small>Open EV AI, Settings, Chrome, and type the 6-digit code here:</small>
+    <input id="code" inputmode="numeric" maxlength="6" placeholder="123456"><button id="pair">Pair with EV AI</button></div>
+  <div id="askBox" class="card" hidden><h2>ASK EV</h2>
+    <textarea id="q" rows="3" placeholder="Ask EV about this page… (e.g. Summarise this page)"></textarea>
+    <button id="ask">Ask EV about this page</button><button id="unpair" class="ghost">Unpair</button><div id="answer"></div></div>
+</section>
+
+<section id="p_tabs" class="pane" hidden>
+  <div class="card"><h2>TAB TOOLS</h2>
+    <div class="grid"><button id="mute">Mute noisy tabs</button><button id="dupes">Close duplicates</button>
+    <button id="later">Read later</button><button id="freeze">Freeze this window</button></div>
+    <small id="tabNote"></small></div>
+  <div class="card"><h2>FROZEN WINDOWS</h2><div id="frozen"></div></div>
+  <div class="card"><h2>READ LATER</h2><div id="laterList"></div></div>
+  <div class="card"><h2>RECENTLY CLOSED</h2><div id="closed"></div></div>
+</section>
+
+<section id="p_log" class="pane" hidden>
+  <div class="card"><h2>WHAT EV DID IN CHROME</h2><div id="activity"></div></div>
+</section>
 <script src="popup.js"></script>

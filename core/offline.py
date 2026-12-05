@@ -144,6 +144,11 @@ class OfflineAssistant:
             (r"unmute (all )?(the )?tabs?", {"action": "unmute_tabs"}, "Tabs unmuted."),
             (r"mute (all )?(the )?(tabs?|browser)", {"action": "mute_tabs"}, "Tabs muted."),
             (r"close (all )?(the )?duplicate tabs?", {"action": "close_duplicates"}, "Closing duplicate tabs."),
+            (r"(open |turn on |start )?reader (view|mode)", {"action": "reader_view"}, "Reader view."),
+            (r"(check|is) (this |the )?(page|site|website)( safe| is safe)?( to use)?", {"action": "check_page"}, "Checking this page."),
+            (r"(freeze|save|park) (all )?(my |the )?(tabs|window)", {"action": "freeze_tabs"}, "Tabs saved. Restore them from the EV icon."),
+            (r"(restore|bring back|reopen) (my )?(frozen|saved|parked) tabs", {"action": "restore_tabs"}, "Restoring your tabs."),
+            (r"(read|save)( this| the page)? (it )?later", {"action": "read_later"}, "Saved to read later."),
             (r"(reload|refresh)( this| the)?( page)?", {"action": "reload"}, "Reloading."),
         )
         for pattern, cmd, reply in sends:

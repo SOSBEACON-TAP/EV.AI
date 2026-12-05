@@ -19,6 +19,13 @@ def morning_briefing() -> dict:
     mail = mailer.check_email(unread_only=True, limit=5)
     result["email"] = mail if "error" not in mail else {"unavailable": mail["error"]}
 
+    try:
+        from core import google_account
+        if google_account.connected():
+            result["calendar_today_and_tomorrow"] = google_account.upcoming_events(2, 8)
+    except Exception as e:
+        result["calendar_today_and_tomorrow"] = {"unavailable": str(e)}
+
     result["timers"] = reminders.list_timers()["timers"]
     result["todos"] = tasks.list_todos()["todos"]
     try:

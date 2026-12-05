@@ -1,3 +1,14 @@
+EV AI 1.0.43
+
+NEW
+- GOOGLE ACCOUNT: link your Google account (Settings, AI, email & voice, GOOGLE). Then ask EV "what is on my calendar this week", "add lunch with Raj tomorrow at 1 pm", or press IMPORT CONTACTS to copy your Google Contacts into SAVED CONTACTS. Your morning briefing now includes your calendar. Sign-in is Google's own page in your browser (EV never sees your password); EV asks only for calendar events and read-only contacts, and DISCONNECT revokes it. One-time setup: Google asks every app for its own key, so create a free "Desktop app" OAuth client at console.cloud.google.com, turn on the Calendar API and People API, add yourself as a test user, and paste the Client ID and secret into that box.
+- CALL FROM THIS COMPUTER: CALL PHONE now has a "Call from" choice. Automatic uses this computer when it can (Windows opens Microsoft Phone Link, Teams or Skype with the number ready, and the sound plays through the PC), otherwise your phone's call screen. You can force either one, or say "call Mom from the computer". Install Microsoft Phone Link and pair your phone once for this to work.
+- Chrome extension 1.9.0 (reloads itself): Reader view (clean article, bigger or smaller text, dark or light), Page safety check (looks for fake-looking addresses, passwords sent to another site, scary wording; all done on this computer), Freeze this window (save every tab and close them, restore later), Read later list, an optional "Ask EV" button that appears on text you select, and a microphone button in the command bar so you can speak your question. You can also say "reader view", "check this page", "freeze my tabs", "restore my tabs" or "read it later".
+- New tabbed popup (Control, Tabs, Activity) with switches.
+
+CHANGED
+- Every ring of the EV logo now spins on its own, at its own speed and direction, around a pulsing core: in the Chrome popup, on the Windows loading screen and on the Android splash.
+
 EV AI 1.0.42
 
 NEW  (EV ACTIONS)

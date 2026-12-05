@@ -35,6 +35,60 @@ async function activeTab() {
   return tab;
 }
 
+
+// ---- 1.9 helpers: reader view, page check, freeze / restore tabs, read later, command bar prefill
+async function injectFile(tabId, file) {
+  const [r] = await chrome.scripting.executeScript({ target: { tabId }, files: [file] });
+  return r && r.result;
+}
+function checkText(res) {
+  if (!res) return "I can't check this kind of page.";
+  const head = res.verdict === "risky" ? "Be careful with " : res.verdict === "careful" ? "A few things to watch on " : "No warning signs found on ";
+  const lines = res.findings.map((f) => (f.level >= 2 ? "• SERIOUS: " : "• ") + f.text);
+  return head + res.host + "." + (lines.length ? "\n" + lines.join("\n") : "\nIt uses https and nothing odd stood out. This is a quick local check, not a guarantee.");
+}
+async function checkPage(tab) {
+  if (!tab || !/^https?:/.test(tab.url || "")) return "I can only check normal web pages.";
+  try { return checkText(await injectFile(tab.id, "check.js")); } catch (e) { return "I can't check this page."; }
+}
+async function freezeTabs(closeThem) {
+  const win = await chrome.windows.getLastFocused();
+  const tabs = (await chrome.tabs.query({ windowId: win.id })).filter((t) => /^https?:/.test(t.url || "") && !t.pinned);
+  if (!tabs.length) return 0;
+  const { frozen = [] } = await chrome.storage.local.get("frozen");
+  frozen.unshift({ id: Date.now(), at: Date.now(), tabs: tabs.map((t) => ({ title: (t.title || t.url).slice(0, 120), url: t.url })) });
+  await chrome.storage.local.set({ frozen: frozen.slice(0, 10) });
+  if (closeThem) {
+    const rest = await chrome.tabs.query({ windowId: win.id });
+    if (rest.length === tabs.length) await chrome.tabs.create({ windowId: win.id });   // keep the window alive
+    await chrome.tabs.remove(tabs.map((t) => t.id));
+  }
+  return tabs.length;
+}
+async function restoreFrozen(id) {
+  const { frozen = [] } = await chrome.storage.local.get("frozen");
+  const set = id ? frozen.find((f) => f.id === id) : frozen[0];
+  if (!set) return 0;
+  await chrome.windows.create({ url: set.tabs.map((t) => t.url) });
+  await chrome.storage.local.set({ frozen: frozen.filter((f) => f.id !== set.id) });
+  return set.tabs.length;
+}
+async function readLater(tab) {
+  if (!tab || !/^https?:/.test(tab.url || "")) return false;
+  const { later = [] } = await chrome.storage.local.get("later");
+  if (!later.some((x) => x.url === tab.url)) later.unshift({ title: (tab.title || tab.url).slice(0, 120), url: tab.url, at: Date.now() });
+  await chrome.storage.local.set({ later: later.slice(0, 50) });
+  return true;
+}
+async function openBarWith(tab, payload) {   // payload: { question } to ask, or { show } to display text
+  if (!tab || !/^https?:/.test(tab.url || "")) return;
+  await chrome.storage.session.set({ barPrefill: payload || {} });
+  try {
+    const [r] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: () => !!(window.__evBar && window.__evBar.open && (window.__evBar.open(), true)) });
+    if (!r || !r.result) await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["bar.js"] });
+  } catch (e) { /* page not allowed */ }
+}
+
 async function run(cmd) {
   const tab = await activeTab();
   const inTab = (func, args = []) => chrome.scripting.executeScript({ target: { tabId: tab.id }, func, args });
@@ -86,6 +140,11 @@ async function run(cmd) {
       }
       return drop.length && chrome.tabs.remove(drop);
     }
+    case "reader_view": return tab && /^https?:/.test(tab.url || "") && injectFile(tab.id, "reader.js");
+    case "check_page": return openBarWith(tab, { show: await checkPage(tab) });
+    case "freeze_tabs": return freezeTabs(true);
+    case "restore_tabs": return restoreFrozen();
+    case "read_later": return readLater(tab);
     case "page_text": {   // EV asked about the page: send it back to EV on this PC
       if (!tab || !/^https?:/.test(tab.url || "")) return;
       const [res] = await inTab(grabPage);
@@ -142,6 +201,13 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   else if (msg.type === "state") { isPaused().then((paused) => sendResponse({ paused })); return true; }
   else if (msg.type === "pause") { setPaused(!!msg.on).then(() => sendResponse({ paused: !!msg.on })); return true; }
   else if (msg.type === "ask") { askEV(msg.question, msg.page).then(sendResponse); return true; }
+  else if (msg.type === "check") { activeTab().then(checkPage).then((text) => sendResponse({ text })); return true; }
+  else if (msg.type === "reader") { activeTab().then((t) => t && injectFile(t.id, "reader.js")).then(() => sendResponse({})).catch(() => sendResponse({})); return true; }
+  else if (msg.type === "openbar") { openBarWith(sender.tab, { question: String(msg.prefill || "").slice(0, 3000) }); }
+  else if (msg.type === "prefill") { chrome.storage.session.get("barPrefill").then(async (r) => { await chrome.storage.session.remove("barPrefill"); sendResponse(r.barPrefill || {}); }); return true; }
+  else if (msg.type === "freeze") { freezeTabs(!!msg.close).then((n) => sendResponse({ n })); return true; }
+  else if (msg.type === "restore") { restoreFrozen(msg.id).then((n) => sendResponse({ n })); return true; }
+  else if (msg.type === "later") { activeTab().then(readLater).then((ok) => sendResponse({ ok })); return true; }
 });
 
 // ---- command bar: the question goes to EV AI on this PC and the answer comes back (only when you press Enter)

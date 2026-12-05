@@ -17,6 +17,7 @@ touched directly from the worker thread, since Qt widgets aren't
 thread-safe.
 """
 
+import math
 import time
 from pathlib import Path
 
@@ -75,34 +76,45 @@ class _SegBar(QWidget):
 
 
 class _SpinLogo(QWidget):
-    """The EV logo, slowly rotating."""
+    """The EV logo drawn as six rings that each turn on their own (different speeds and directions) around a pulsing core."""
+    # colour, half-width, half-height (fractions of the size), tilt in degrees, turns per second (negative = backwards)
+    _RINGS = (("#ff4d5e", 0.44, 0.15, 0, 0.11), ("#4cc9f0", 0.44, 0.15, 60, -0.077), ("#ff4d5e", 0.375, 0.11, 120, 0.059),
+              ("#4cc9f0", 0.375, 0.11, 30, -0.09), ("#ff4d5e", 0.30, 0.095, 90, 0.14), ("#4cc9f0", 0.30, 0.095, 150, 0.067))
 
     def __init__(self, size: int = 120):
         super().__init__()
         self.setFixedSize(size, size)
-        self._pix = QPixmap(str(_LOGO)) if _LOGO.exists() else QPixmap()
-        self._angle = 0.0
+        self._t = 0.0
         self._timer = QTimer(self)
         self._timer.timeout.connect(self._tick)
         self._timer.start(16)
 
     def _tick(self) -> None:
-        self._angle = (self._angle + 1.8) % 360
+        self._t += 0.016
         self.update()
 
     def paintEvent(self, event) -> None:
         p = QPainter(self)
         try:
             p.setRenderHint(QPainter.Antialiasing)
-            p.setRenderHint(QPainter.SmoothPixmapTransform)
+            side = min(self.width(), self.height())
             p.translate(self.width() / 2, self.height() / 2)
-            p.rotate(self._angle)
-            if self._pix.isNull():
-                p.setPen(QPen(QColor("#7fe0ff"), 3))
-                p.drawEllipse(QPointF(0, 0), self.width() * 0.35, self.height() * 0.15)
-            else:
-                side = min(self.width(), self.height())
-                p.drawPixmap(QRectF(-side / 2, -side / 2, side, side).toRect(), self._pix)
+            for colour, rx, ry, tilt, turns in self._RINGS:
+                p.save()
+                p.rotate(tilt + 360.0 * turns * self._t)
+                c = QColor(colour)
+                p.setPen(QPen(c, max(1.5, side * 0.018)))
+                p.setBrush(Qt.NoBrush)
+                p.drawEllipse(QPointF(0, 0), side * rx, side * ry)
+                p.setPen(Qt.NoPen)
+                p.setBrush(c)
+                p.drawEllipse(QPointF(side * rx, 0), side * 0.028, side * 0.028)
+                p.restore()
+            pulse = 0.85 + 0.15 * math.sin(self._t * 2.6)
+            glow = QColor("#eaffff")
+            p.setPen(Qt.NoPen)
+            p.setBrush(glow)
+            p.drawEllipse(QPointF(0, 0), side * 0.07 * pulse, side * 0.07 * pulse)
         finally:
             p.end()
 

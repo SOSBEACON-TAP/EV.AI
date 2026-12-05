@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "EV AI for Chrome",
-  "version": "1.8.0",
+  "version": "1.9.0",
   "description": "Ask EV AI about the page you are on and control Chrome with your voice. Talks only to EV AI on this computer.",
   "permissions": [
     "activeTab",
@@ -46,6 +46,16 @@
       ],
       "js": [
         "content.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ],
+      "js": [
+        "pill.js"
       ],
       "run_at": "document_idle"
     }

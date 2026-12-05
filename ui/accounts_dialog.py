@@ -277,6 +277,39 @@ class AccountsDialog(QDialog):
 
         root.addWidget(_divider())
 
+        # -- Google --------------------------------------------------------
+        from core import google_account
+        root.addWidget(_section("GOOGLE (Calendar and Contacts)"))
+        self._g_status = QLabel(google_account.status())
+        self._g_status.setWordWrap(True)
+        root.addWidget(self._g_status)
+        cid, csecret = google_account.client_keys()
+        root.addWidget(QLabel("Client ID"))
+        self._g_id = QLineEdit(cid)
+        self._g_id.setPlaceholderText("xxxx.apps.googleusercontent.com")
+        root.addWidget(self._g_id)
+        root.addWidget(QLabel("Client secret"))
+        self._g_secret = _secret_field(bool(csecret))
+        root.addWidget(self._g_secret)
+        g_row = QHBoxLayout()
+        self._g_connect = QPushButton("CONNECT GOOGLE")
+        self._g_connect.clicked.connect(self._on_google_connect)
+        self._g_import = QPushButton("IMPORT CONTACTS")
+        self._g_import.clicked.connect(self._on_google_import)
+        self._g_off = QPushButton("DISCONNECT")
+        self._g_off.clicked.connect(self._on_google_disconnect)
+        for b in (self._g_connect, self._g_import, self._g_off):
+            g_row.addWidget(b)
+        root.addLayout(g_row)
+        root.addWidget(_note(
+            "One-time setup (Google gives every app its own key): at console.cloud.google.com make a project, turn on "
+            "Google Calendar API and People API, create an OAuth client of type Desktop app, add your Google address as a test "
+            "user, then paste the Client ID and secret here and press CONNECT. Your browser opens Google's own sign-in; "
+            "EV never sees your password and only asks for calendar events and read-only contacts. DISCONNECT revokes it."
+        ))
+
+        root.addWidget(_divider())
+
         # -- Voice ---------------------------------------------------------
         root.addWidget(_section("VOICE"))
         root.addWidget(QLabel("Wake word"))
@@ -408,6 +441,39 @@ class AccountsDialog(QDialog):
             self._test_email_btn, "Test email",
             lambda: _send_test_email(host, int(port), address, password),
         )
+
+    # -- google ---------------------------------------------------------------
+    def _on_google_connect(self) -> None:
+        from core import google_account
+        cid, secret = self._g_id.text().strip(), self._g_secret.text().strip() or google_account.client_keys()[1]
+        google_account.save_client_keys(cid, secret)
+        self._g_connect.setEnabled(False)
+        self._g_connect.setText("Waiting for browser…")
+        self._worker = _TaskWorker(google_account.connect, self)
+
+        def _finished(ok: bool, message: str) -> None:
+            self._g_connect.setEnabled(True)
+            self._g_connect.setText("CONNECT GOOGLE")
+            self._g_status.setText(google_account.status())
+            (QMessageBox.information if ok else QMessageBox.warning)(self, "Google", message)
+
+        self._worker.done.connect(_finished)
+        self._worker.start()
+
+    def _on_google_import(self) -> None:
+        from tools import google_tools
+
+        def work():
+            r = google_tools.import_google_contacts()
+            if "error" in r:
+                return False, r["error"]
+            return True, f"Added {r['added']} contact(s) to Saved contacts. {r['skipped']} skipped (already saved, or no usable number)."
+        self._run_check(self._g_import, "Google contacts", work)
+
+    def _on_google_disconnect(self) -> None:
+        from core import google_account
+        QMessageBox.information(self, "Google", google_account.disconnect())
+        self._g_status.setText(google_account.status())
 
     # -- save -----------------------------------------------------------------
     def _on_save(self) -> None:
