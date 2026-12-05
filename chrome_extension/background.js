@@ -297,6 +297,39 @@ function wakeEV() {
   } catch (e) { /* the helper is not registered yet: open EV AI once */ }
 }
 
+// ---- time per website (only the site in the focused Chrome window; sent to EV AI on this computer, never anywhere else)
+let lastTick = 0;
+async function trackSites() {
+  const now = Date.now();
+  const dt = lastTick ? Math.min((now - lastTick) / 1000, 40) : 0;     // a long gap (computer asleep) counts as nothing
+  lastTick = now;
+  if (dt < 1) return;
+  try {
+    if ((await chrome.storage.local.get("sitesOn")).sitesOn === false) return;
+    const w = await chrome.windows.getLastFocused();
+    if (!w.focused) return;
+    const [tab] = await chrome.tabs.query({ active: true, windowId: w.id });
+    if (!tab || tab.incognito || !/^https?:/.test(tab.url || "")) return;
+    const host = new URL(tab.url).hostname.replace(/^www\./, "");
+    const { siteTime = {} } = await chrome.storage.local.get("siteTime");
+    siteTime[host] = (siteTime[host] || 0) + dt;
+    await chrome.storage.local.set({ siteTime });
+  } catch (e) { /* no window, or a page Chrome does not describe */ }
+}
+async function flushSites(t) {
+  const { siteTime = {} } = await chrome.storage.local.get("siteTime");
+  const send = Object.entries(siteTime).filter(([, v]) => v >= 5).slice(0, 40);
+  if (!send.length) return;
+  try {
+    const r = await fetch(BASE + "/sites", { method: "POST", headers: { "Content-Type": "application/json", "X-EV-Token": t },
+      body: JSON.stringify({ sites: Object.fromEntries(send.map(([h, v]) => [h, Math.round(v)])) }) });
+    if (!r.ok) return;
+    const cur = (await chrome.storage.local.get("siteTime")).siteTime || {};
+    for (const [h, v] of send) { cur[h] = (cur[h] || 0) - Math.round(v); if (cur[h] < 1) delete cur[h]; }
+    await chrome.storage.local.set({ siteTime: cur });
+  } catch (e) { /* EV AI is not running: keep the seconds and send them later */ }
+}
+
 async function loop() {
   if (running) return;
   running = true;
@@ -309,6 +342,8 @@ async function loop() {
         if (r.status === 401) { await chrome.storage.local.remove("token"); break; }
         flush();
         syncRules();
+        await trackSites();
+        flushSites(t);
         const { command } = await r.json();
         if (command && command.action === "reload_extension") { chrome.runtime.reload(); break; }
         if (command) {
@@ -324,7 +359,7 @@ async function loop() {
 }
 
 chrome.alarms.create("keepalive", { periodInMinutes: 0.5 });
-chrome.alarms.onAlarm.addListener(loop);
+chrome.alarms.onAlarm.addListener(() => { trackSites(); loop(); });
 chrome.runtime.onStartup.addListener(loop);
 chrome.runtime.onInstalled.addListener(loop);
 chrome.storage.onChanged.addListener((c) => { if (c.token) loop(); });

@@ -119,6 +119,7 @@ _COMPACT_BTN = "QPushButton { padding: 5px 4px; letter-spacing: 0px; font-size: 
 
 class MainWindow(QMainWindow):
     remote_mode = Signal(str)         # the phone asked for a mode (from a worker thread)
+    friend_events = Signal(list)      # new friend requests, texts and calls (from the polling thread)
     bridge_reply = Signal(str)        # answer to a voice question about the Chrome page (from a worker thread)
     usb_inserted = Signal(str, str)   # drive, label (from the USB watcher thread)
     reminder_fired = Signal(str)  # emitted from tools/reminders.py's background timer thread
@@ -239,13 +240,22 @@ class MainWindow(QMainWindow):
         self._clock_timer.start(settings.UI_REFRESH_MS)
         self._refresh_metrics()
 
+        self.friend_events.connect(self._on_friend_events)
+        self._friend_timer = QTimer(self)
+        self._friend_timer.timeout.connect(self._poll_friends)
+        self._friend_timer.start(8000)
+        self._sched_timer = QTimer(self)
+        self._sched_timer.timeout.connect(self._run_scheduled)
+        self._sched_timer.start(30000)
+        QTimer.singleShot(15000, self._run_scheduled)      # catch up on anything that came due while EV was closed
+
         # Chrome extension bridge (127.0.0.1 only; see core/browser_bridge.py)
         self.bridge_reply.connect(lambda t: self._deliver_reply(t))
         self.remote_mode.connect(self._select_mode)
         if user_prefs.get("chrome_bridge"):
             try:
                 from core import browser_bridge
-                browser_bridge.create(self._bridge_ask, self.bridge_reply.emit, self._bridge_count).start()
+                browser_bridge.create(self._bridge_ask, self.bridge_reply.emit, self._bridge_count, self._bridge_site).start()
             except Exception as e:
                 print(f"[EV AI] Chrome bridge unavailable: {e}")
         self._start_karen()
@@ -485,6 +495,11 @@ class MainWindow(QMainWindow):
         if milestone:
             self.bridge_reply.emit(f"That's {today} shorts scrolled today, sir. Perhaps time for a break.")
         return today
+
+    def _bridge_site(self, host: str, seconds: int) -> None:
+        """The extension reports time spent on a website (worker thread)."""
+        from core import app_usage
+        app_usage.add_site_time(host, seconds)
 
     def _bridge_ask(self, question: str, page: dict) -> str:
         """A question about a web page you chose to share from the Chrome extension (worker thread)."""
@@ -817,7 +832,8 @@ class MainWindow(QMainWindow):
         extra = [("💬 WHATSAPP", lambda: self._open_compose("whatsapp")), ("✉ EMAIL", lambda: self._open_compose("email")),
                  ("📱 MESSAGE PHONE", lambda: self._open_compose("phone")), ("📞 CALL PHONE", self._open_call),
                  ("👥 SAVED CONTACTS", self._open_contacts), ("🗂 SPACES", self._open_spaces),
-                 ("🧠 EV BRAIN", self._open_brain)]
+                 ("🧠 EV BRAIN", self._open_brain), ("🕒 SCHEDULED", self._open_scheduled),
+                 ("🔌 DEVICES", self._open_devices), ("🤝 FRIENDS", self._open_friends)]
         for i, (label, fn) in enumerate(extra):
             b = HoverButton(label)
             b.setMinimumHeight(30)
@@ -1185,6 +1201,14 @@ class MainWindow(QMainWindow):
             return
         v = dlg.values()
         import threading
+        if v.get("when") and kind in ("whatsapp", "email"):
+            from core import scheduled_sends
+            if kind == "whatsapp" and v["save_as"]:
+                from tools import whatsapp
+                whatsapp.save_wa_number(v["save_as"], v["to"])
+            r = scheduled_sends.add(kind, v["to"], v["message"], v["subject"], when=v["when"])
+            self._append_conversation("EV", f"Scheduled for {r['when'].replace('T', ' ')}." if "error" not in r else r["error"])
+            return
 
         def work():
             try:
@@ -1207,6 +1231,93 @@ class MainWindow(QMainWindow):
                 text = f"It did not send: {e}"
             self.bridge_reply.emit(text)
         self._append_conversation("EV", "Sending…")
+        threading.Thread(target=work, daemon=True).start()
+
+    def _open_friends(self) -> None:
+        from ui.friends_dialog import FriendsDialog
+        FriendsDialog(self).exec()
+
+    def _poll_friends(self) -> None:
+        """Every 8 s: look for new friend requests, texts and calls (only once Friends has been set up)."""
+        import threading
+        if getattr(self, "_friend_busy", False):
+            return
+        from core import friends
+        if not friends.get().has_identity:
+            return
+        self._friend_busy = True
+
+        def work():
+            try:
+                ev = friends.get().poll()
+                if ev:
+                    self.friend_events.emit(ev)
+            except Exception:
+                pass                     # no internet right now: try again next time
+            finally:
+                self._friend_busy = False
+        threading.Thread(target=work, daemon=True).start()
+
+    def _on_friend_events(self, events: list) -> None:
+        import webbrowser
+        from PySide6.QtWidgets import QMessageBox
+        from core import friends
+        for e in events:
+            n = e["name"]
+            if e["type"] == "request":
+                self._deliver_reply(f"{n} wants to be your friend on EV. Open FRIENDS to accept.")
+            elif e["type"] == "friend":
+                self._append_conversation("EV", f"You and {n} are friends now.")
+            elif e["type"] == "message":
+                self._deliver_reply(f"Message from {n}: {e['text'][:200]}")
+            elif e["type"] == "declined":
+                self._append_conversation("EV", f"{n} declined your call.")
+            elif e["type"] == "call":
+                if getattr(self, "_ringing", False):
+                    continue
+                self._ringing = True
+                try:
+                    QApplication.beep()
+                    box = QMessageBox(self)
+                    box.setWindowTitle("EV call")
+                    box.setText(f"{n} is calling you on EV AI.")
+                    ans = box.addButton("ANSWER", QMessageBox.AcceptRole)
+                    box.addButton("DECLINE", QMessageBox.RejectRole)
+                    QTimer.singleShot(45000, box.close)
+                    box.exec()
+                    if box.clickedButton() is ans:
+                        webbrowser.open(friends.get().room_url(e["room"]))
+                    else:
+                        friends.get().decline_call(e["fid"], e["room"])
+                finally:
+                    self._ringing = False
+
+    def _open_devices(self) -> None:
+        from ui.devices_dialog import DevicesDialog
+        DevicesDialog(self).exec()
+
+    def _open_scheduled(self) -> None:
+        from ui.scheduled_dialog import ScheduledDialog
+        ScheduledDialog(self).exec()
+
+    def _run_scheduled(self) -> None:
+        """Every 30 s: send what is due, in a worker thread (WhatsApp can take a while)."""
+        import threading
+        if getattr(self, "_sched_busy", False):
+            return
+        self._sched_busy = True
+
+        def work():
+            try:
+                from core import scheduled_sends
+                for i in scheduled_sends.run_due():
+                    ok = i["status"] == "sent"
+                    self.bridge_reply.emit((f"Sent your scheduled {i['kind']} to {i['to']}." if ok
+                                            else f"Your scheduled {i['kind']} to {i['to']} did not send: {i['note']}"))
+            except Exception as e:
+                print(f"[EV AI] scheduled sends: {e}")
+            finally:
+                self._sched_busy = False
         threading.Thread(target=work, daemon=True).start()
 
     def _open_portal(self) -> None:

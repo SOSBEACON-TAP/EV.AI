@@ -1,3 +1,15 @@
+EV AI 1.0.44
+
+NEW
+- SEND LATER: tick "Send later" in EMAIL or WHATSAPP, pick a date and time, and press SCHEDULE. You can also say "WhatsApp Mom tomorrow at 9 am: good morning" or "email Raj in 2 hours". The new SCHEDULED button lists what is waiting (and what was sent or failed) and lets you cancel. EV sends at that time while it is running; if the computer was off, it sends when EV starts.
+- WEBSITES IN INSIGHTS: the Chrome extension counts the time you spend on each website (only the site name, only while Chrome is the window in front, never in private windows) and Insights shows TOP WEBSITES. There is a switch in Insights and one in the extension popup, and "Clear all history" clears it too. Ask "which websites did I use today".
+- DEVICES: the new DEVICES button shows everything EV is connected to (this computer, your phone, phone control, Chrome extension, Google account) with its status, and buttons to test the phone, find it, show the Chrome pairing code or unpair.
+- FRIENDS: the new FRIENDS button. Share your friend code, paste a friend's code to send a request, and they accept it in their EV. Then you can text each other and call. Texts and call invitations are encrypted end to end, and a six-digit safety code lets you check by voice that nobody swapped keys. Calls open a private room on a video-call website (Jitsi Meet by default, changeable). You can block people. Say "text Raj on EV hello" or "call Raj on EV". Android friends comes later.
+- Chrome extension 1.10.0: time on websites (see above).
+
+NOTE
+- Friends and the website counter use the free ntfy relay that EV already uses for the phone. Messages are scrambled before they leave your PC, but the relay can see that two codes talk, and its free tier allows a limited number of requests, so replies can take up to about 10 seconds.
+
 EV AI 1.0.43
 
 NEW

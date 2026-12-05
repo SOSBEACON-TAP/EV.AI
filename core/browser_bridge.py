@@ -81,10 +81,11 @@ def clean_command(cmd: dict) -> dict | None:
 
 
 class Bridge:
-    def __init__(self, ask_fn=None, reply_fn=None, port: int = PORT, store: Path | None = None, count_fn=None):
+    def __init__(self, ask_fn=None, reply_fn=None, port: int = PORT, store: Path | None = None, count_fn=None, site_fn=None):
         self.blocked_sites: list[str] = []      # Karen mode: sites the extension must block
         self.allow_only = False                 # Karen mode: block EVERYTHING except allowed_sites
         self.allowed_sites: list[str] = []
+        self.site_fn = site_fn        # site_fn(host, seconds): time on a website (the extension reports it about once a minute)
         self.count_fn = count_fn      # count_fn(site, n) -> today's total; called when the extension counts shorts
         self.ask_fn = ask_fn          # ask_fn(question, page) -> str   (runs on a worker thread)
         self.reply_fn = reply_fn      # reply_fn(text): shown/spoken in EV when a voice-started question is answered
@@ -293,6 +294,17 @@ class Bridge:
                     if bridge.count_fn is None or not isinstance(n, int) or not 1 <= n <= 50:
                         return self._send(400, {"error": "bad request"})
                     return self._send(200, {"today": bridge.count_fn(site, n)})
+                if self.path == "/sites":                         # seconds on each website since the last report
+                    sites = data.get("sites")
+                    if bridge.site_fn is None or not isinstance(sites, dict) or len(sites) > 50:
+                        return self._send(400, {"error": "bad request"})
+                    taken = 0
+                    for host, secs in sites.items():
+                        if (isinstance(host, str) and isinstance(secs, int) and not isinstance(secs, bool) and 1 <= secs <= 3600
+                                and re.fullmatch(r"[a-z0-9]([a-z0-9.-]{0,98}[a-z0-9])?", host.lower())):
+                            bridge.site_fn(host.lower(), secs)
+                            taken += 1
+                    return self._send(200, {"taken": taken})
                 self._send(404, {"error": "not found"})
 
         try:
@@ -334,8 +346,8 @@ def get() -> Bridge | None:
     return _instance
 
 
-def create(ask_fn=None, reply_fn=None, count_fn=None) -> Bridge:
+def create(ask_fn=None, reply_fn=None, count_fn=None, site_fn=None) -> Bridge:
     global _instance
     if _instance is None:
-        _instance = Bridge(ask_fn, reply_fn, count_fn=count_fn)
+        _instance = Bridge(ask_fn, reply_fn, count_fn=count_fn, site_fn=site_fn)
     return _instance

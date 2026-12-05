@@ -198,3 +198,6 @@ async function showLater() {
       chrome.tabs.create({ url: t.url }); showLater();
     });
 }
+
+chrome.storage.local.get("sitesOn").then((r) => { $("sitesSw").checked = r.sitesOn !== false; });
+$("sitesSw").onchange = () => chrome.storage.local.set({ sitesOn: $("sitesSw").checked });

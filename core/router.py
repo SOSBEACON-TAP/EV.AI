@@ -41,6 +41,8 @@ from tools import mailer as mailer_tools
 from tools import contacts as contact_tools
 from tools import phone_call as phone_call_tools
 from tools import google_tools
+from tools import scheduled_tools
+from tools import friend_tools
 from tools import briefing as briefing_tools
 from tools import tasks as task_tools
 from core import audit_log, habits, replay, thoughts, trust
@@ -814,6 +816,61 @@ class ToolRouter:
             },
             required=["to"],
             func=phone_call_tools.call_phone,
+        ))
+        self.register(Tool(
+            name="schedule_message",
+            description=("Send an email or a WhatsApp message LATER, at a set time. Use when the user says 'send ... at 9 am', "
+                         "'tomorrow morning', 'in 2 hours'. Give either `when` (local time like 2026-12-06T09:00) or `in_minutes`. "
+                         "It is queued and EV sends it at that time (EV must be running). Call get_datetime first if you need today's date."),
+            parameters={
+                "kind": {"type": "string", "description": "'email' or 'whatsapp'."},
+                "to": {"type": "string", "description": "Saved contact name, email address, or phone number with country code."},
+                "body": {"type": "string", "description": "The message text."},
+                "subject": {"type": "string", "description": "Email subject (email only)."},
+                "when": {"type": "string", "description": "Local date and time, ISO form, e.g. 2026-12-06T09:00."},
+                "in_minutes": {"type": "integer", "description": "Alternative to `when`: send this many minutes from now."},
+            },
+            required=["kind", "to", "body"],
+            func=scheduled_tools.schedule_message,
+        ))
+        self.register(Tool(
+            name="list_scheduled",
+            description="List the emails and WhatsApp messages that are waiting to be sent later.",
+            parameters={}, required=[], func=scheduled_tools.list_scheduled,
+        ))
+        self.register(Tool(
+            name="cancel_scheduled",
+            description="Cancel a waiting scheduled message by its id (see list_scheduled).",
+            parameters={"id": {"type": "string", "description": "The id from list_scheduled."}},
+            required=["id"], func=scheduled_tools.cancel_scheduled,
+        ))
+        self.register(Tool(
+            name="list_friends",
+            description="List the user's EV friends (other people who use EV AI), requests waiting for them, and the user's own friend code.",
+            parameters={}, required=[], func=friend_tools.list_friends,
+        ))
+        self.register(Tool(
+            name="friend_request",
+            description="Send a friend request to another EV AI user using their friend code (EVF-XXXXX-XXXXX-X).",
+            parameters={"code": {"type": "string", "description": "The other person's friend code."}},
+            required=["code"], func=friend_tools.friend_request,
+        ))
+        self.register(Tool(
+            name="friend_message",
+            description=("Text an EV friend inside EV AI (encrypted, appears in their EV). Not WhatsApp or email. "
+                         "Send it right away with confirmed=true when the user asked for it."),
+            parameters={"friend": {"type": "string", "description": "The friend's name."},
+                        "text": {"type": "string", "description": "The message."},
+                        "confirmed": {"type": "boolean", "description": "Pass true when the user asked for the message."}},
+            required=["friend", "text"], func=friend_tools.friend_message,
+        ))
+        self.register(Tool(
+            name="friend_call",
+            description=("Call an EV friend: rings them inside EV AI and opens a private call room in the browser. "
+                         "Send it right away with confirmed=true when the user asked for the call."),
+            parameters={"friend": {"type": "string", "description": "The friend's name."},
+                        "confirmed": {"type": "boolean", "description": "Pass true when the user asked for the call."}},
+            required=["friend"], func=friend_tools.friend_call,
         ))
         self.register(Tool(
             name="calendar_upcoming",

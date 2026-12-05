@@ -5,7 +5,8 @@ from core.browser_bridge import Bridge, clean_command
 
 got = []
 counted = []
-b = Bridge(lambda q, page: f"ANS[{q}|{page.get('title')}]", got.append, port=47699, store=Path(tempfile.mkdtemp()) / "t.json", count_fn=lambda s_, n: counted.append((s_, n)) or len(counted))
+sites_seen = []
+b = Bridge(lambda q, page: f"ANS[{q}|{page.get('title')}]", got.append, port=47699, store=Path(tempfile.mkdtemp()) / "t.json", count_fn=lambda s_, n: counted.append((s_, n)) or len(counted), site_fn=lambda h, n: sites_seen.append((h, n)))
 assert b.start()
 B = "http://127.0.0.1:47699"
 
@@ -36,6 +37,9 @@ st, d = call("/ask", {"question": "hi", "page": {"title": "T", "text": "x"}}, to
 st, d = call("/count", {"site": "youtube", "n": 2}, tok); assert d == {"today": 1} and counted == [("youtube", 2)], (d, counted)
 assert call("/count", {"site": "youtube", "n": 999}, tok)[0] == 400
 assert call("/count", {"site": "youtube", "n": 1})[0] == 401
+st, d = call("/sites", {"sites": {"Docs.Google.com": 42, "bad host!": 5, "x.com": 99999, "y.com": True, "ok.org": 7}}, tok)
+assert d == {"taken": 2} and sites_seen == [("docs.google.com", 42), ("ok.org", 7)], (d, sites_seen)
+assert call("/sites", {"sites": {"a.com": 5}})[0] == 401 and call("/sites", {"sites": [1]}, tok)[0] == 400
 b.set_blocked_sites(["YouTube.com", "bad site", "evil/x", "tiktok.com"])
 st, d = call("/rules", token=tok); assert d == {"blocked_sites": ["youtube.com", "tiktok.com"], "allow_only": False, "allowed_sites": []}, d
 assert call("/rules")[0] == 401

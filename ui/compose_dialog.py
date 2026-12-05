@@ -6,8 +6,8 @@ then sends. Pressing Send in this window is your confirmation.
 """
 from __future__ import annotations
 
-from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QDialog, QLabel, QLineEdit, QPushButton, QTextEdit, QVBoxLayout
+from PySide6.QtCore import QDateTime, Qt
+from PySide6.QtWidgets import QCheckBox, QDateTimeEdit, QDialog, QLabel, QLineEdit, QPushButton, QTextEdit, QVBoxLayout
 
 from core import user_prefs
 from ui.theme import dialog_stylesheet
@@ -49,11 +49,21 @@ class ComposeDialog(QDialog):
         self.body.setMinimumHeight(110)
         self.body.setAcceptRichText(False)
         lay.addWidget(self.body)
+        self.later = QCheckBox("Send later")
+        self.when = QDateTimeEdit(QDateTime.currentDateTime().addSecs(3600))
+        self.when.setCalendarPopup(True)
+        self.when.setDisplayFormat("ddd d MMM yyyy, HH:mm")
+        self.when.setEnabled(False)
+        self.later.toggled.connect(self.when.setEnabled)
+        self.later.toggled.connect(lambda on: self.send_btn.setText("SCHEDULE" if on else "SEND"))
+        if kind != "phone":
+            lay.addWidget(self.later)
+            lay.addWidget(self.when)
         self.note = QLabel("")
         self.note.setWordWrap(True)
         self.note.setStyleSheet("color: #E8A0A0;")
         lay.addWidget(self.note)
-        send = QPushButton("SEND")
+        send = self.send_btn = QPushButton("SEND")
         send.setMinimumHeight(38)
         send.setDefault(True)
         send.clicked.connect(self._ok)
@@ -66,8 +76,12 @@ class ComposeDialog(QDialog):
         if not self.body.toPlainText().strip():
             self.note.setText("Write the message first.")
             return
+        if self.later.isChecked() and self.when.dateTime() <= QDateTime.currentDateTime():
+            self.note.setText("Pick a time in the future.")
+            return
         self.accept()
 
     def values(self) -> dict:
         return {"to": self.to.text().strip(), "save_as": self.save_as.text().strip(),
-                "subject": self.subject.text().strip(), "message": self.body.toPlainText().strip()}
+                "subject": self.subject.text().strip(), "message": self.body.toPlainText().strip(),
+                "when": self.when.dateTime().toString("yyyy-MM-ddTHH:mm") if self.later.isChecked() else ""}

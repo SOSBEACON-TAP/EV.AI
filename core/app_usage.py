@@ -71,6 +71,38 @@ def _connect() -> sqlite3.Connection:
     return conn
 
 
+def _web_connect() -> sqlite3.Connection:
+    conn = _connect()
+    conn.execute("CREATE TABLE IF NOT EXISTS web_usage (day TEXT NOT NULL, host TEXT NOT NULL, "
+                 "seconds REAL NOT NULL, PRIMARY KEY (day, host))")
+    return conn
+
+
+def add_site_time(host: str, seconds: float, day: date | None = None) -> None:
+    """Seconds spent on a website (reported by the Chrome extension). Honours the same on/off switch as app tracking."""
+    if seconds <= 0 or not host or not user_prefs.get("usage_tracking") or not user_prefs.get("web_tracking"):
+        return
+    conn = _web_connect()
+    try:
+        conn.execute("INSERT INTO web_usage (day, host, seconds) VALUES (?, ?, ?) "
+                     "ON CONFLICT(day, host) DO UPDATE SET seconds = seconds + excluded.seconds",
+                     ((day or date.today()).isoformat(), host.lower(), float(seconds)))
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def site_totals(period: str = "today") -> list[tuple[str, float]]:
+    start, end, _ = _range(period)
+    conn = _web_connect()
+    try:
+        rows = conn.execute("SELECT host, SUM(seconds) s FROM web_usage WHERE day >= ? AND day <= ? GROUP BY host ORDER BY s DESC",
+                            (start, end)).fetchall()
+    finally:
+        conn.close()
+    return [(h, float(s)) for h, s in rows]
+
+
 def excluded_apps() -> set:
     raw = str(user_prefs.get("usage_excluded"))
     return {_key(x) for x in raw.replace(";", ",").split(",") if x.strip()}
@@ -144,6 +176,8 @@ def clear_history() -> None:
     conn = _connect()
     try:
         conn.execute("DELETE FROM usage")
+        conn.execute("CREATE TABLE IF NOT EXISTS web_usage (day TEXT NOT NULL, host TEXT NOT NULL, seconds REAL NOT NULL, PRIMARY KEY (day, host))")
+        conn.execute("DELETE FROM web_usage")
         conn.commit()
     finally:
         conn.close()
@@ -179,7 +213,7 @@ def get_usage_summary(period: str = "today", category: str = "") -> dict:
     if wanted and wanted in cats:
         apps = [(a, s) for a, s in apps if category_of(a) == wanted]
     total = sum(s for _, s in apps)
-    if not apps:
+    if not apps and not site_totals(period):
         return {"period": label, "total": "0m", "message": f"No app usage recorded for {label} yet."}
     return {
         "period": label,
@@ -188,4 +222,5 @@ def get_usage_summary(period: str = "today", category: str = "") -> dict:
         "top_apps": [{"app": friendly(a), "time": fmt_duration(s), "category": category_of(a)}
                      for a, s in apps[:8]],
         "by_category": {c: fmt_duration(s) for c, s in cats.items() if s > 0},
+        "top_websites_in_chrome": [{"site": h, "time": fmt_duration(sec)} for h, sec in site_totals(period)[:8]],
     }

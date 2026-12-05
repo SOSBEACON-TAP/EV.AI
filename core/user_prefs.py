@@ -34,6 +34,7 @@ DEFAULTS = {
     "observe_interval_s": 20,    # how often Observation mode glances at the screen
     "context_aware": False,       # look at which program is in front and offer help now and then (off until you turn it on)
     "compute_scopes": {},        # Compute: what the phone may do (a scope set to false is refused); empty = everything allowed
+    "call_service": "https://meet.jit.si",   # Friends: the video-call website that call rooms are opened on
     "call_route": "auto",        # Call phone: auto (this computer when it can, else the phone) | computer | phone
     "compute_minutes": 30,       # Compute: how long one allowed session lasts
     "trust_level": "balanced",   # careful | balanced | trusting: how much EV may do without asking (EV BRAIN)
@@ -83,6 +84,7 @@ DEFAULTS = {
     "focus_action": "close",           # "close" the distraction, or just "warn"
     # -- App Usage Insights ----------------------------------------------------
     "usage_tracking": True,            # record which app is in front (local only)
+    "web_tracking": True,              # record time per website from the Chrome extension (local only)
     "usage_excluded": "",              # programs never recorded, comma separated
     # -- File Finder -------------------------------------------------------------
     "finder_folders": "",              # extra folders to search (semicolon separated)
