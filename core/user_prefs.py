@@ -87,6 +87,7 @@ DEFAULTS = {
     "parent_email": "",                # Insights: where SEND REPORT goes (typed in by the user)
     "parent_report_weekly": True,      # send the week report automatically every 7 days once an address is saved
     "parent_report_last": "",
+    "spotify_ad_mute": False,          # turn Spotify's own volume off while one of its ads plays (Windows only)
     "web_tracking": True,              # record time per website from the Chrome extension (local only)
     "usage_excluded": "",              # programs never recorded, comma separated
     # -- File Finder -------------------------------------------------------------

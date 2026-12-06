@@ -244,6 +244,9 @@ class MainWindow(QMainWindow):
         self._friend_timer = QTimer(self)
         self._friend_timer.timeout.connect(self._poll_friends)
         self._friend_timer.start(8000)
+        if user_prefs.get("spotify_ad_mute"):
+            from core import spotify_mute
+            QTimer.singleShot(5000, spotify_mute.start)
         self._report_timer = QTimer(self)                      # once an hour: send the weekly parent report if it is due
         self._report_timer.timeout.connect(self._weekly_report)
         self._report_timer.start(3600000)

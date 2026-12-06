@@ -459,6 +459,21 @@ class SettingsDialog(QDialog):
         root.addWidget(_note_label("Chrome: use the Block ads switch in the EV extension. Other programs: the system ad blocker "
                                    "blocks known ad and tracker servers for every app (Windows asks permission). It cannot remove "
                                    "ads an app streams itself, such as Spotify's audio ads."))
+        self._spotify_mute = QCheckBox("Mute Spotify while an ad plays (only Spotify's volume, not the computer's)")
+        self._spotify_mute.setChecked(user_prefs.get("spotify_ad_mute"))
+
+        def _spotify_toggled(on: bool) -> None:
+            from core import spotify_mute
+            user_prefs.set_value("spotify_ad_mute", on)
+            if on and not spotify_mute.start():
+                self._spotify_mute.setChecked(False)
+                user_prefs.set_value("spotify_ad_mute", False)
+            elif not on:
+                spotify_mute.stop()
+        self._spotify_mute.toggled.connect(_spotify_toggled)
+        root.addWidget(self._spotify_mute)
+        root.addWidget(_note_label("The ad still plays; you just do not hear it. Spotify's volume comes back when the music does. "
+                                   "If Spotify's own mixer volume is muted by you, EV leaves it alone."))
         adblock_btn = QPushButton("System ad blocker…")
         adblock_btn.clicked.connect(lambda: __import__("ui.adblock_dialog", fromlist=["AdBlockDialog"]).AdBlockDialog(self).exec())
         root.addWidget(adblock_btn)
