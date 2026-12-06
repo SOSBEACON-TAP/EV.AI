@@ -282,7 +282,7 @@ async function syncRules() {   // Karen mode: block the websites EV AI lists (ru
       ];
     }
     const old = await chrome.declarativeNetRequest.getDynamicRules();
-    await chrome.declarativeNetRequest.updateDynamicRules({ removeRuleIds: old.map((x) => x.id), addRules: rules });
+    await chrome.declarativeNetRequest.updateDynamicRules({ removeRuleIds: old.filter((x) => x.id < 10000).map((x) => x.id), addRules: rules });   // ids 10000+ belong to the ad blocker's allow-list
   } catch (e) { /* EV AI not running: keep the last rules */ }
 }
 

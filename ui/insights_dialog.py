@@ -152,6 +152,24 @@ class InsightsDialog(QDialog):
             lambda: user_prefs.set_value("usage_excluded", self._exclude.text().strip()))
         ex_row.addWidget(self._exclude, 1)
         root.addLayout(ex_row)
+        root.addWidget(self._section("SEND REPORT TO A PARENT"))
+        pr = QHBoxLayout()
+        self._parent = QLineEdit(user_prefs.get("parent_email"))
+        self._parent.setPlaceholderText("Parent's email address")
+        self._parent.editingFinished.connect(lambda: user_prefs.set_value("parent_email", self._parent.text().strip()))
+        pr.addWidget(self._parent, 1)
+        self._send_btn = QPushButton("SEND REPORT NOW")
+        self._send_btn.clicked.connect(self._send_report)
+        pr.addWidget(self._send_btn)
+        root.addLayout(pr)
+        self._weekly = QCheckBox("Also send the week report automatically every 7 days")
+        self._weekly.setChecked(user_prefs.get("parent_report_weekly"))
+        self._weekly.toggled.connect(lambda on: user_prefs.set_value("parent_report_weekly", on))
+        root.addWidget(self._weekly)
+        self._report_note = QLabel(self._last_text())
+        self._report_note.setWordWrap(True)
+        root.addWidget(self._report_note)
+
         btn_row = QHBoxLayout()
         clear = QPushButton("Clear all history")
         clear.clicked.connect(self._clear)
@@ -166,6 +184,34 @@ class InsightsDialog(QDialog):
         self._timer.timeout.connect(self.refresh)
         self._timer.start(15000)
         self.refresh()
+
+    @staticmethod
+    def _last_text() -> str:
+        last = user_prefs.get("parent_report_last")
+        return ("The report lists app names, website names and times, sent by email from the account set in Settings. "
+                + (f"Last sent: {last.replace('T', ' ')}." if last else "Not sent yet."))
+
+    def _send_report(self) -> None:
+        from core import parent_report
+        user_prefs.set_value("parent_email", self._parent.text().strip())
+        if not parent_report.valid(self._parent.text()):
+            self._report_note.setText("Type a valid email address first.")
+            return
+        self._send_btn.setEnabled(False)
+        self._report_note.setText("Sending…")
+        period = self._period.currentData() or "week"
+
+        def work():
+            self._report_result = parent_report.send(period)
+            QTimer.singleShot(0, done)
+
+        def done():
+            r = self._report_result
+            self._send_btn.setEnabled(True)
+            self._report_note.setText(r.get("error") or ("Sent. " + self._last_text()))
+
+        import threading
+        threading.Thread(target=work, daemon=True).start()
 
     @staticmethod
     def _section(text: str) -> QLabel:

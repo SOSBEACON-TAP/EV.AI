@@ -84,6 +84,9 @@ DEFAULTS = {
     "focus_action": "close",           # "close" the distraction, or just "warn"
     # -- App Usage Insights ----------------------------------------------------
     "usage_tracking": True,            # record which app is in front (local only)
+    "parent_email": "",                # Insights: where SEND REPORT goes (typed in by the user)
+    "parent_report_weekly": False,     # also send the week report automatically every 7 days
+    "parent_report_last": "",
     "web_tracking": True,              # record time per website from the Chrome extension (local only)
     "usage_excluded": "",              # programs never recorded, comma separated
     # -- File Finder -------------------------------------------------------------

@@ -1,3 +1,9 @@
+EV AI 1.0.45
+
+NEW
+- AD BLOCKER (Chrome extension 1.11.0): ads and trackers from about 140 well-known ad networks are blocked in Chrome, and the empty boxes they leave are hidden. Switch it on or off in the EV popup, or choose "Allow ads on this site" for pages that need them. It is on by default. It cannot block ads that a site serves from its own address, such as YouTube video ads.
+- SEND REPORT TO A PARENT (Insights): type a parent's or guardian's email address, press SEND REPORT NOW, and EV emails the usage report for the period you picked (apps, kinds of use, websites in Chrome, times only; never what was typed or watched). You can also tick "send the week report automatically every 7 days". It is sent from the email account set in Settings, and Insights always shows the address, the switch and the last-sent time.
+
 EV AI 1.0.44
 
 NEW

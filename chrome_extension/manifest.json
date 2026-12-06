@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "EV AI for Chrome",
-  "version": "1.10.0",
+  "version": "1.11.0",
   "description": "Ask EV AI about the page you are on and control Chrome with your voice. Talks only to EV AI on this computer.",
   "permissions": [
     "activeTab",
@@ -58,6 +58,17 @@
         "pill.js"
       ],
       "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ],
+      "js": [
+        "adhide.js"
+      ],
+      "run_at": "document_start",
+      "all_frames": true
     }
   ],
   "icons": {
@@ -76,5 +87,14 @@
       ]
     }
   ],
-  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA2wgOCdT/RJe7zcoRSwdTsMjSTmUY6pNk+jh6UgGn8hpVw6FJyv6jqnXOnFeRB514ZN/GztYtYpHaXFX17AMsFxIB/fr0+mthtvVyQ7ppwtDmVdQfrEZPMe5ApMrYGm4wt32Y4WlV3SuO3qUdMARRqJzfGJyA+D0/jXh0o6yteRFcuP19KgVrm5iZHxFu2ep181E47McT2w7QK4iaRRQVlpOGxyyNi18uIlyRCTHnCTR73yrchNd32PcOipywDRBaTBQCGOT0LYrWhzXuagUxAkADLqDhS8k0/qfAeTD4uXv7nNxIpN8jyITGfAv+Jl+ly9sq895dP9+nRxX7poKF9QIDAQAB"
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA2wgOCdT/RJe7zcoRSwdTsMjSTmUY6pNk+jh6UgGn8hpVw6FJyv6jqnXOnFeRB514ZN/GztYtYpHaXFX17AMsFxIB/fr0+mthtvVyQ7ppwtDmVdQfrEZPMe5ApMrYGm4wt32Y4WlV3SuO3qUdMARRqJzfGJyA+D0/jXh0o6yteRFcuP19KgVrm5iZHxFu2ep181E47McT2w7QK4iaRRQVlpOGxyyNi18uIlyRCTHnCTR73yrchNd32PcOipywDRBaTBQCGOT0LYrWhzXuagUxAkADLqDhS8k0/qfAeTD4uXv7nNxIpN8jyITGfAv+Jl+ly9sq895dP9+nRxX7poKF9QIDAQAB",
+  "declarative_net_request": {
+    "rule_resources": [
+      {
+        "id": "ads",
+        "enabled": true,
+        "path": "rules/ads.json"
+      }
+    ]
+  }
 }

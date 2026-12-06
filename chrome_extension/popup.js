@@ -201,3 +201,31 @@ async function showLater() {
 
 chrome.storage.local.get("sitesOn").then((r) => { $("sitesSw").checked = r.sitesOn !== false; });
 $("sitesSw").onchange = () => chrome.storage.local.set({ sitesOn: $("sitesSw").checked });
+
+// ---- ad blocker: the switch turns Chrome's ad-domain rules on or off; "allow on this site" adds an exception for the open page
+async function adsRefresh() {
+  const { adsOn = true, adAllow = [] } = await chrome.storage.local.get(["adsOn", "adAllow"]);
+  $("adsSw").checked = adsOn;
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  let host = "";
+  try { if (tab && /^https?:/.test(tab.url || "")) host = new URL(tab.url).hostname.replace(/^www\./, ""); } catch (e) {}
+  $("adSite").hidden = !adsOn || !host;
+  $("adSite").dataset.host = host;
+  $("adSite").textContent = adAllow.includes(host) ? "Block ads again on " + host : "Allow ads on " + host;
+}
+async function adsSyncRules() {
+  const { adsOn = true, adAllow = [] } = await chrome.storage.local.get(["adsOn", "adAllow"]);
+  await chrome.declarativeNetRequest.updateEnabledRulesets(adsOn ? { enableRulesetIds: ["ads"] } : { disableRulesetIds: ["ads"] });
+  const old = (await chrome.declarativeNetRequest.getDynamicRules()).filter((r) => r.id >= 10000).map((r) => r.id);
+  await chrome.declarativeNetRequest.updateDynamicRules({ removeRuleIds: old, addRules: adAllow.slice(0, 200).map((h, i) => ({
+    id: 10000 + i, priority: 5, action: { type: "allowAllRequests" }, condition: { requestDomains: [h], resourceTypes: ["main_frame", "sub_frame"] } })) });
+}
+$("adsSw").onchange = async () => { await chrome.storage.local.set({ adsOn: $("adsSw").checked }); await adsSyncRules(); adsRefresh(); };
+$("adSite").onclick = async () => {
+  const host = $("adSite").dataset.host; if (!host) return;
+  const { adAllow = [] } = await chrome.storage.local.get("adAllow");
+  await chrome.storage.local.set({ adAllow: adAllow.includes(host) ? adAllow.filter((h) => h !== host) : [...adAllow, host] });
+  await adsSyncRules(); adsRefresh();
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true }); if (tab) chrome.tabs.reload(tab.id);
+};
+adsRefresh();

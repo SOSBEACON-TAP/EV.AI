@@ -244,6 +244,10 @@ class MainWindow(QMainWindow):
         self._friend_timer = QTimer(self)
         self._friend_timer.timeout.connect(self._poll_friends)
         self._friend_timer.start(8000)
+        self._report_timer = QTimer(self)                      # once an hour: send the weekly parent report if it is due
+        self._report_timer.timeout.connect(self._weekly_report)
+        self._report_timer.start(3600000)
+        QTimer.singleShot(60000, self._weekly_report)
         self._sched_timer = QTimer(self)
         self._sched_timer.timeout.connect(self._run_scheduled)
         self._sched_timer.start(30000)
@@ -1232,6 +1236,12 @@ class MainWindow(QMainWindow):
             self.bridge_reply.emit(text)
         self._append_conversation("EV", "Sending…")
         threading.Thread(target=work, daemon=True).start()
+
+    def _weekly_report(self) -> None:
+        import threading
+        from core import parent_report
+        if parent_report.due():
+            threading.Thread(target=parent_report.send_if_due, daemon=True).start()
 
     def _open_friends(self) -> None:
         from ui.friends_dialog import FriendsDialog
