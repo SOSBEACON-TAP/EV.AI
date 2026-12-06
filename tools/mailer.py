@@ -32,6 +32,7 @@ from email.mime.multipart import MIMEMultipart
 
 from config import settings
 from core import user_prefs
+from core import mail_relay
 from tools import contacts
 
 
@@ -50,10 +51,13 @@ def _connect() -> smtplib.SMTP:
 
 def send_email(to: str, subject: str, body: str, confirmed: bool = False) -> dict:
     """Send a plain-text email via the configured SMTP account."""
-    if not settings.EMAIL_ADDRESS or not settings.EMAIL_APP_PASSWORD:
+    own = bool(settings.EMAIL_ADDRESS and settings.EMAIL_APP_PASSWORD)
+    if not own and not mail_relay.enabled():
+        hint = (" Or tick \"Use EV's shared mail service\" in Settings, Accounts: no setup, but the message goes through EV's mailbox, "
+                "which keeps a copy." if mail_relay.available() else "")
         return {
             "error": "Email isn't configured yet — add EMAIL_ADDRESS and EMAIL_APP_PASSWORD "
-                     "to your .env file (see .env.example for how to get a Gmail App Password)."
+                     "to your .env file (see .env.example for how to get a Gmail App Password)." + hint
         }
     original = to
     to = contacts.resolve(to)   # "Mom" -> saved address
@@ -66,6 +70,9 @@ def send_email(to: str, subject: str, body: str, confirmed: bool = False) -> dic
             "confirmation_required": True,
             "message": f"This will send an email to {to} with subject '{subject}'. Ask the user to confirm first.",
         }
+
+    if not own:
+        return mail_relay.send(to, subject, body)
 
     msg = MIMEMultipart()
     msg["From"] = settings.EMAIL_ADDRESS

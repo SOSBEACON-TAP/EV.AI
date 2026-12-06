@@ -25,7 +25,7 @@ from email.mime.text import MIMEText
 
 from PySide6.QtCore import Qt, QThread, QTimer, Signal
 from PySide6.QtWidgets import (
-    QApplication, QComboBox, QDialog, QFrame, QHBoxLayout, QLabel, QLineEdit,
+    QApplication, QCheckBox, QComboBox, QDialog, QFrame, QHBoxLayout, QLabel, QLineEdit,
     QMessageBox, QPushButton, QScrollArea, QVBoxLayout, QWidget,
 )
 
@@ -274,6 +274,20 @@ class AccountsDialog(QDialog):
         self._test_email_btn = QPushButton("Send a test email to myself")
         self._test_email_btn.clicked.connect(self._on_test_email)
         root.addWidget(self._test_email_btn)
+
+        self._relay_ok = QCheckBox("Use EV's shared mail service when I have not set up my own email (no password needed)")
+        self._relay_ok.setChecked(user_prefs.get("mail_relay_ok"))
+        self._relay_ok.toggled.connect(lambda on: user_prefs.set_value("mail_relay_ok", on))
+        root.addWidget(self._relay_ok)
+        root.addWidget(_note(
+            "With this on, EV sends your emails (including scheduled ones and the parent report) through EV's own mailbox. That mailbox "
+            "keeps a copy of each message in its Sent folder and limits how many each person can send per day. Your own account above "
+            "always wins when it is filled in. Leave this off if the messages are private."))
+        root.addWidget(QLabel("Mail service address (leave blank for the built-in one)"))
+        self._relay_url = QLineEdit(user_prefs.get("mail_relay_url"))
+        self._relay_url.setPlaceholderText("https://script.google.com/macros/s/.../exec")
+        self._relay_url.editingFinished.connect(lambda: user_prefs.set_value("mail_relay_url", self._relay_url.text().strip()))
+        root.addWidget(self._relay_url)
 
         root.addWidget(_divider())
 

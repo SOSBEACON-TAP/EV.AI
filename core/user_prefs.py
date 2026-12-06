@@ -84,6 +84,8 @@ DEFAULTS = {
     "focus_action": "close",           # "close" the distraction, or just "warn"
     # -- App Usage Insights ----------------------------------------------------
     "usage_tracking": True,            # record which app is in front (local only)
+    "mail_relay_ok": False,            # the user agreed to send email through EV's shared mail service
+    "mail_relay_url": "",              # address of that service (blank = the built-in one)
     "parent_email": "",                # Insights: where SEND REPORT goes (typed in by the user)
     "parent_report_weekly": True,      # send the week report automatically every 7 days once an address is saved
     "parent_report_last": "",
