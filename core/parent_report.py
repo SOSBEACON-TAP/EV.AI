@@ -25,9 +25,8 @@ def valid(address: str) -> bool:
 def build(period: str = "week") -> tuple[str, str]:
     """(subject, plain-text body) for `period` (today, yesterday, week, month)."""
     s = app_usage.get_usage_summary(period)
-    who = user_prefs.get("owner_name") if "owner_name" in user_prefs.DEFAULTS else ""
     label = _LABEL.get(period, period)
-    lines = [f"EV AI usage report for {label}" + (f" ({who})" if who else ""), ""]
+    lines = [f"EV AI usage report for {label}", ""]
     if "error" in s or s.get("message"):
         lines.append(s.get("error") or s.get("message"))
     else:
