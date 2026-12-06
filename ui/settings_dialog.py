@@ -454,6 +454,17 @@ class SettingsDialog(QDialog):
 
         root.addWidget(_divider())
 
+        # -- System ad blocker ------------------------------------------------------
+        root.addWidget(_section_title("AD BLOCKER"))
+        root.addWidget(_note_label("Chrome: use the Block ads switch in the EV extension. Other programs: the system ad blocker "
+                                   "blocks known ad and tracker servers for every app (Windows asks permission). It cannot remove "
+                                   "ads an app streams itself, such as Spotify's audio ads."))
+        adblock_btn = QPushButton("System ad blocker…")
+        adblock_btn.clicked.connect(lambda: __import__("ui.adblock_dialog", fromlist=["AdBlockDialog"]).AdBlockDialog(self).exec())
+        root.addWidget(adblock_btn)
+
+        root.addWidget(_divider())
+
         # -- File finder ------------------------------------------------------------
         root.addWidget(_section_title("FILE FINDER"))
         root.addWidget(_note_label("Find files by describing them: “my EV AI python file”, “images in Downloads”, "

@@ -19,10 +19,9 @@ mailer.send_email = lambda to, s, b, confirmed=False: sent.append((to, s, confir
 store["parent_email"] = "mom@example.com"
 assert pr.send("week") == {"status": "sent"} and sent == [("mom@example.com", "EV AI usage report: the last 7 days", True)]
 assert store["parent_report_last"]
-assert not pr.due()                                                 # weekly off
-store["parent_report_weekly"] = True
+assert store["parent_email"] == "mom@example.com" and store["parent_report_weekly"] is True   # remembered, and weekly switched on by the first send
 assert not pr.due()                                                 # just sent
 assert pr.due(datetime.now() + timedelta(days=7, minutes=1))
-store["parent_report_last"] = ""; assert pr.due()
+store["parent_report_last"] = ""; assert not pr.due()          # never sends by itself before the first manual send
 store["parent_email"] = "bad"; assert not pr.due()
 print("parent report OK")

@@ -162,7 +162,7 @@ class InsightsDialog(QDialog):
         self._send_btn.clicked.connect(self._send_report)
         pr.addWidget(self._send_btn)
         root.addLayout(pr)
-        self._weekly = QCheckBox("Also send the week report automatically every 7 days")
+        self._weekly = QCheckBox("Send the week report automatically every 7 days (EV must be running)")
         self._weekly.setChecked(user_prefs.get("parent_report_weekly"))
         self._weekly.toggled.connect(lambda on: user_prefs.set_value("parent_report_weekly", on))
         root.addWidget(self._weekly)
@@ -208,7 +208,10 @@ class InsightsDialog(QDialog):
         def done():
             r = self._report_result
             self._send_btn.setEnabled(True)
-            self._report_note.setText(r.get("error") or ("Sent. " + self._last_text()))
+            if "error" not in r:
+                self._weekly.setChecked(True)
+            self._report_note.setText(r.get("error") or ("Sent. From now on the week report goes out by itself every 7 days "
+                                                          "(untick the box to stop). " + self._last_text()))
 
         import threading
         threading.Thread(target=work, daemon=True).start()

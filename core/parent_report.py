@@ -51,19 +51,21 @@ def send(period: str = "week") -> dict:
     subject, body = build(period)
     r = mailer.send_email(to, subject, body, confirmed=True)
     if "error" not in r:
+        user_prefs.set_value("parent_email", to)                       # remembered for next time
         user_prefs.set_value("parent_report_last", datetime.now().isoformat(timespec="minutes"))
+        user_prefs.set_value("parent_report_weekly", True)             # after the first report, one goes out every week
     return r
 
 
 def due(now: datetime | None = None) -> bool:
-    """True when the weekly report is switched on, an address is set and a week has passed since the last one."""
+    """True when the weekly report is on, an address is set, you have sent a first report yourself, and a week has passed since the last one."""
     if not user_prefs.get("parent_report_weekly") or not valid(user_prefs.get("parent_email")):
         return False
     last = user_prefs.get("parent_report_last")
     try:
         return (now or datetime.now()) - datetime.fromisoformat(last) >= timedelta(days=7)
     except ValueError:
-        return True
+        return False          # nothing goes out by itself until you have pressed SEND REPORT NOW once
 
 
 def send_if_due() -> dict | None:

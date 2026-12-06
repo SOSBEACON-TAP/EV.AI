@@ -2,7 +2,8 @@ EV AI 1.0.45
 
 NEW
 - AD BLOCKER (Chrome extension 1.11.0): ads and trackers from about 140 well-known ad networks are blocked in Chrome, and the empty boxes they leave are hidden. Switch it on or off in the EV popup, or choose "Allow ads on this site" for pages that need them. It is on by default. It cannot block ads that a site serves from its own address, such as YouTube video ads.
-- SEND REPORT TO A PARENT (Insights): type a parent's or guardian's email address, press SEND REPORT NOW, and EV emails the usage report for the period you picked (apps, kinds of use, websites in Chrome, times only; never what was typed or watched). You can also tick "send the week report automatically every 7 days". It is sent from the email account set in Settings, and Insights always shows the address, the switch and the last-sent time.
+- SEND REPORT TO A PARENT (Insights): type a parent's or guardian's email address, press SEND REPORT NOW, and EV emails the usage report for the period you picked (apps, kinds of use, websites in Chrome, times only; never what was typed or watched). You can also tick "send the week report automatically every 7 days". After you press SEND REPORT NOW once, EV remembers the address and sends the week report by itself every 7 days (while EV is running; untick the box to stop). It is sent from the email account set in Settings, and Insights always shows the address, the switch and the last-sent time.
+- SYSTEM AD BLOCKER (Settings, AD BLOCKER): blocks about 330 well-known ad and tracker server names for every program on the computer through the Windows hosts file. Windows asks for permission when you turn it on or off, a backup is kept, and turning it off removes only EV's section. It cannot remove ads an app streams itself, such as Spotify's audio ads (Spotify Premium does that); EV does not modify other companies' programs.
 
 EV AI 1.0.44
 
