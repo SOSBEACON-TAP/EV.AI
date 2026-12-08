@@ -298,15 +298,20 @@ class AccountsDialog(QDialog):
         self._g_status.setWordWrap(True)
         root.addWidget(self._g_status)
         cid, csecret = google_account.client_keys()
-        root.addWidget(QLabel("Client ID"))
+        self._g_keys = QWidget()
+        kl = QVBoxLayout(self._g_keys)
+        kl.setContentsMargins(0, 0, 0, 0)
+        kl.addWidget(QLabel("Client ID"))
         self._g_id = QLineEdit(cid)
         self._g_id.setPlaceholderText("xxxx.apps.googleusercontent.com")
-        root.addWidget(self._g_id)
-        root.addWidget(QLabel("Client secret"))
+        kl.addWidget(self._g_id)
+        kl.addWidget(QLabel("Client secret"))
         self._g_secret = _secret_field(bool(csecret))
-        root.addWidget(self._g_secret)
+        kl.addWidget(self._g_secret)
+        root.addWidget(self._g_keys)
+        self._g_keys.setVisible(not google_account.has_builtin_client())     # a built-in key means nothing to paste
         g_row = QHBoxLayout()
-        self._g_connect = QPushButton("CONNECT GOOGLE")
+        self._g_connect = QPushButton("SIGN IN WITH GOOGLE")
         self._g_connect.clicked.connect(self._on_google_connect)
         self._g_import = QPushButton("IMPORT CONTACTS")
         self._g_import.clicked.connect(self._on_google_import)
@@ -316,10 +321,10 @@ class AccountsDialog(QDialog):
             g_row.addWidget(b)
         root.addLayout(g_row)
         root.addWidget(_note(
-            "One-time setup (Google gives every app its own key): at console.cloud.google.com make a project, turn on "
-            "Google Calendar API and People API, create an OAuth client of type Desktop app, add your Google address as a test "
-            "user, then paste the Client ID and secret here and press CONNECT. Your browser opens Google's own sign-in; "
-            "EV never sees your password and only asks for calendar events and read-only contacts. DISCONNECT revokes it."
+            "Press SIGN IN WITH GOOGLE, choose your account on Google's own page, and allow access to your calendar, contacts "
+            "(read only) and sending email (send only, EV cannot read your mail). EV never sees your password. The weekly parent "
+            "report is sent from this account. DISCONNECT revokes it. If this copy has no Google key built in, the Client ID and "
+            "secret boxes appear: see docs/GOOGLE_SETUP.md for the one-time setup."
         ))
 
         root.addWidget(_divider())
@@ -459,15 +464,16 @@ class AccountsDialog(QDialog):
     # -- google ---------------------------------------------------------------
     def _on_google_connect(self) -> None:
         from core import google_account
-        cid, secret = self._g_id.text().strip(), self._g_secret.text().strip() or google_account.client_keys()[1]
-        google_account.save_client_keys(cid, secret)
+        if self._g_keys.isVisible():
+            cid, secret = self._g_id.text().strip(), self._g_secret.text().strip() or google_account.client_keys()[1]
+            google_account.save_client_keys(cid, secret)
         self._g_connect.setEnabled(False)
         self._g_connect.setText("Waiting for browser…")
         self._worker = _TaskWorker(google_account.connect, self)
 
         def _finished(ok: bool, message: str) -> None:
             self._g_connect.setEnabled(True)
-            self._g_connect.setText("CONNECT GOOGLE")
+            self._g_connect.setText("SIGN IN WITH GOOGLE")
             self._g_status.setText(google_account.status())
             (QMessageBox.information if ok else QMessageBox.warning)(self, "Google", message)
 

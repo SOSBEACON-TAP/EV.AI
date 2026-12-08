@@ -34,7 +34,9 @@ from core.env_file import read_value, update_env
 _TOKEN = APP_ROOT / "data" / "google_token.json"
 SCOPES = ["openid", "email",
           "https://www.googleapis.com/auth/calendar.events",
-          "https://www.googleapis.com/auth/contacts.readonly"]
+          "https://www.googleapis.com/auth/contacts.readonly",
+          "https://www.googleapis.com/auth/gmail.send"]       # send only: EV cannot read your mail
+_GMAIL_SEND = "https://gmail.googleapis.com/gmail/v1/users/me/messages/send"
 _AUTH = "https://accounts.google.com/o/oauth2/v2/auth"
 _TOKEN_URL = "https://oauth2.googleapis.com/token"
 _REVOKE = "https://oauth2.googleapis.com/revoke"
@@ -47,8 +49,24 @@ class GoogleError(Exception):
 
 
 # ------------------------------------------------------------------ keys + token file
+def _bundled_client() -> tuple[str, str]:
+    """The sign-in key that ships inside EV AI (written by the build from repository secrets), or ('', '')."""
+    from pathlib import Path
+    try:
+        d = json.loads((Path(__file__).resolve().parent.parent / "google_client.json").read_text(encoding="utf-8-sig"))
+        return str(d.get("client_id", "")).strip(), str(d.get("client_secret", "")).strip()
+    except (OSError, ValueError, AttributeError):
+        return "", ""
+
+
+def has_builtin_client() -> bool:
+    return all(_bundled_client())
+
+
 def client_keys() -> tuple[str, str]:
-    return read_value("GOOGLE_CLIENT_ID").strip(), read_value("GOOGLE_CLIENT_SECRET").strip()
+    """A key typed into Settings (or .env) wins; otherwise the one built into EV AI."""
+    own = read_value("GOOGLE_CLIENT_ID").strip(), read_value("GOOGLE_CLIENT_SECRET").strip()
+    return own if all(own) else _bundled_client()
 
 
 def save_client_keys(client_id: str, client_secret: str) -> None:
@@ -76,11 +94,30 @@ def account_email() -> str:
     return _load().get("email", "")
 
 
+def has_scope(name: str) -> bool:
+    """True when the signed-in account allowed `name` (a scope's last part, such as gmail.send)."""
+    return any(x.endswith("/" + name) for x in _load().get("scope", "").split())
+
+
+def send_mail(to: str, subject: str, body: str) -> dict:
+    """Sends a plain-text email from the linked Google account (Gmail API, send-only permission)."""
+    from email.message import EmailMessage
+    if not has_scope("gmail.send"):
+        raise GoogleError("This Google sign-in doesn't allow sending email yet. Press DISCONNECT, then sign in again and allow sending.")
+    m = EmailMessage()
+    m["To"], m["Subject"] = to, subject
+    if account_email():
+        m["From"] = account_email()
+    m.set_content(body)
+    r = _api("POST", _GMAIL_SEND, body={"raw": base64.urlsafe_b64encode(m.as_bytes()).decode()})
+    return {"status": "sent", "id": r.get("id", "")}
+
+
 def status() -> str:
     if connected():
         return "Connected" + (f" as {account_email()}" if account_email() else "") + "."
     cid, _ = client_keys()
-    return "Not connected." if cid else "Not connected. Paste your Google Client ID and secret first."
+    return "Not connected." if cid else "Not connected. This copy of EV AI has no Google key built in: paste your own below."
 
 
 # ------------------------------------------------------------------ http
@@ -182,7 +219,7 @@ def connect(timeout: float = 180.0, open_browser=webbrowser.open) -> tuple[bool,
         url = _AUTH + "?" + urllib.parse.urlencode({
             "client_id": cid, "redirect_uri": redirect, "response_type": "code", "scope": " ".join(SCOPES),
             "code_challenge": challenge, "code_challenge_method": "S256", "state": state,
-            "access_type": "offline", "prompt": "consent"})
+            "access_type": "offline", "prompt": "select_account consent"})   # shows the "Choose an account" screen
         open_browser(url)
         if not done.wait(timeout):
             return False, "Timed out waiting for you to approve in the browser. Press CONNECT to try again."
@@ -200,7 +237,7 @@ def connect(timeout: float = 180.0, open_browser=webbrowser.open) -> tuple[bool,
         return False, str(e)
     if not r.get("refresh_token"):
         return False, "Google did not give a long-lived key. Remove EV AI at myaccount.google.com/permissions and try again."
-    _store({"refresh_token": r["refresh_token"], "access_token": r.get("access_token", ""),
+    _store({"refresh_token": r["refresh_token"], "access_token": r.get("access_token", ""), "scope": r.get("scope", ""),
             "expires_at": time.time() + int(r.get("expires_in", 3000)), "email": _jwt_email(r.get("id_token", ""))})
     return True, status()
 

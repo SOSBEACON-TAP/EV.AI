@@ -47,9 +47,19 @@ def send(period: str = "week") -> dict:
     to = (user_prefs.get("parent_email") or "").strip()
     if not valid(to):
         return {"error": "Type the parent's email address in Insights first."}
-    from tools import mailer
     subject, body = build(period)
-    r = mailer.send_email(to, subject, body, confirmed=True)
+    r = None
+    from core import google_account as g
+    if g.connected() and g.has_scope("gmail.send"):       # sent from the signed-in Google account, no password needed
+        try:
+            r = g.send_mail(to, subject, body)
+        except g.GoogleError as e:
+            r = {"error": str(e)}
+    if r is None or "error" in r:
+        from tools import mailer
+        r2 = mailer.send_email(to, subject, body, confirmed=True)
+        r = r2 if r is None or "error" not in r2 else r        # fall back to the email account in Settings
+    r = dict(r)
     if "error" not in r:
         user_prefs.set_value("parent_email", to)                       # remembered for next time
         user_prefs.set_value("parent_report_last", datetime.now().isoformat(timespec="minutes"))

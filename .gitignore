@@ -1,6 +1,7 @@
 __pycache__/
 *.pyc
 .env
+google_client.json
 database/*.db
 # WhatsApp Web login session, and the general browser-control profile —
 # both as sensitive as a logged-in browser profile.

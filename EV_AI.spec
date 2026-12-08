@@ -7,6 +7,9 @@ datas = [
     ("ui/styles", "ui/styles"),
     ("chrome_extension", "chrome_extension"),
 ]
+import os
+if os.path.exists("google_client.json"):      # written by the build from repository secrets; see docs/GOOGLE_SETUP.md
+    datas.append(("google_client.json", "."))
 binaries = []
 hidden = []
 for pkg in ("core", "tools", "ui", "voice", "database"):

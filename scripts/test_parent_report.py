@@ -24,4 +24,14 @@ assert not pr.due()                                                 # just sent
 assert pr.due(datetime.now() + timedelta(days=7, minutes=1))
 store["parent_report_last"] = ""; assert not pr.due()          # never sends by itself before the first manual send
 store["parent_email"] = "bad"; assert not pr.due()
+# sent from the linked Google account when it may send, SMTP otherwise
+from core import google_account as g
+smtp_before = len(sent)
+g.connected = lambda: True; g.has_scope = lambda n: True
+via = []
+g.send_mail = lambda to, sub, body: via.append(to) or {"status": "sent"}
+store["parent_email"] = "mom@example.com"
+assert pr.send("week") == {"status": "sent"} and via == ["mom@example.com"] and len(sent) == smtp_before
+g.send_mail = lambda to, sub, body: (_ for _ in ()).throw(g.GoogleError("boom"))
+assert pr.send("week") == {"status": "sent"} and len(sent) == smtp_before + 1        # Google failed: falls back to the Settings email account
 print("parent report OK")

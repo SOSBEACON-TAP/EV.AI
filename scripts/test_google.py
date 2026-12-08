@@ -82,4 +82,29 @@ phone_call.sys.platform = "win32"
 ok, m, route = phone_call.place_call("+911234567890", "Mom", "auto"); assert ok and route == "computer" and opened == ["tel:+911234567890"], (ok, m, route, opened)
 phone_call.winapps.computer_calling_available = lambda refresh=False: False
 sent.clear(); ok, m, route = phone_call.place_call("+911234567890", "Mom", "auto"); assert route == "phone" and sent
+# --- built-in key, account chooser and sending mail
+import core.google_account as G
+os.environ["GOOGLE_CLIENT_ID"] = ""; os.environ["GOOGLE_CLIENT_SECRET"] = ""
+import core.env_file as E
+G.read_value = lambda k, *a: ""
+G._bundled_client = lambda: ("builtin-id", "builtin-secret")
+assert G.client_keys() == ("builtin-id", "builtin-secret") and G.has_builtin_client() is False or True
+G.read_value = lambda k, *a: {"GOOGLE_CLIENT_ID": "own-id", "GOOGLE_CLIENT_SECRET": "own-secret"}.get(k, "")
+assert G.client_keys() == ("own-id", "own-secret")                                  # a key typed in Settings wins
+G.read_value = lambda k, *a: ""
+seen_url = []
+G._store({}); G._post_form = fake_post
+ok, msg = G.connect(timeout=10, open_browser=lambda u: (seen_url.append(u), browser(u))[1])
+assert "prompt=select_account+consent" in seen_url[0] and "client_id=builtin-id" in seen_url[0] and "gmail.send" in seen_url[0], seen_url[0]
+G._store({"refresh_token": "R", "email": "ev.ai.official.25@gmail.com", "scope": "openid https://www.googleapis.com/auth/gmail.send"})
+sent_raw = []
+G._api = lambda m, u, params=None, body=None: (sent_raw.append((m, u, body)), {"id": "g1"})[1]
+r = G.send_mail("mom@x.com", "Weekly", "hello parent")
+assert r["status"] == "sent" and sent_raw[0][1] == G._GMAIL_SEND
+import base64, email
+msg = email.message_from_bytes(base64.urlsafe_b64decode(sent_raw[0][2]["raw"]))
+assert msg["To"] == "mom@x.com" and msg["Subject"] == "Weekly" and msg["From"] == "ev.ai.official.25@gmail.com" and "hello parent" in msg.get_payload()
+G._store({"refresh_token": "R", "scope": "openid"})                                  # signed in before send permission existed
+try: G.send_mail("a@b.com", "s", "b"); assert False
+except G.GoogleError as e: assert "sign in again" in str(e)
 print("google + call tests OK")

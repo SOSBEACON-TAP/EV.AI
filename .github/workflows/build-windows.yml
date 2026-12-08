@@ -28,6 +28,17 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt pyinstaller
+      - name: Built-in Google sign-in (optional)
+        working-directory: ${{ env.APPDIR }}
+        shell: pwsh
+        env:
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+        run: |
+          if ($env:GOOGLE_CLIENT_ID -and $env:GOOGLE_CLIENT_SECRET) {
+            @{ client_id = $env:GOOGLE_CLIENT_ID; client_secret = $env:GOOGLE_CLIENT_SECRET } | ConvertTo-Json | Out-File -Encoding utf8 google_client.json
+            Write-Host "Google sign-in key included."
+          } else { Write-Host "No Google key in secrets: users will paste their own." }
       - name: Build
         working-directory: ${{ env.APPDIR }}
         shell: pwsh
