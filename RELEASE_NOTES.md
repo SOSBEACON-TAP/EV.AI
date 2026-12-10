@@ -1,5 +1,8 @@
 EV AI 1.0.46
 
+FIXED
+- SETTINGS KEPT BETWEEN BUILDS: a new build downloaded and extracted into a new folder used to start with empty settings. EV now keeps a copy of your settings (keys, preferences, contacts, Google sign-in, history) in your Windows profile (AppData\\EV_AI\\carry) while it runs, and a new folder gets them back on its first start. It never overwrites files the new folder already has. WhatsApp's browser login is not copied, so scan the QR code again if asked. Run this build for a minute before moving to the next one so the copy exists.
+
 NEW
 - BACKUP AI (Settings, AI PROVIDER): pick a second AI service and its key. If every key of your main AI is rate-limited, or a request is too big for its plan, EV uses the backup for 5 minutes and then tries the main one again. Applies after a restart.
 

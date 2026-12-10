@@ -49,6 +49,15 @@ if any(a.startswith("chrome-extension://") for a in sys.argv[1:]):
     finally:
         sys.exit(0)
 
+# A new build extracted into a new folder: bring back the settings kept in the user's profile
+# (core/carry_over.py, standard library only) before anything reads .env or data/.
+if getattr(sys, "frozen", False):
+    try:
+        from core import carry_over as _carry_over
+        _carry_over.restore()
+    except Exception:
+        pass
+
 # Auto-delete __pycache__ (Settings toggle, on by default): stop Python
 # from writing new bytecode caches for the rest of this run, and sweep
 # out any that already exist. Must come before the project's other
@@ -118,6 +127,12 @@ def main() -> int:
             ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("EV.AI.Assistant")
         except Exception:
             pass
+
+    try:
+        from core import carry_over
+        carry_over.start_background()
+    except Exception:
+        pass
 
     try:
         from core.shortcuts import ensure_start_menu_entry
