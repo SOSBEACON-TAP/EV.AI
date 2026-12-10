@@ -274,6 +274,16 @@ class Brain:
         if self.mode == Mode.JARVIS:
             from core.modes import JARVIS_TOOLS
             tools = [t for t in tools if t.name in JARVIS_TOOLS]
+        # Describing every tool in every request is too big for free AI plans (HTTP 413),
+        # so offer only the tools that match what the user said recently.
+        try:
+            from core import tool_select
+            recent = " ".join(str(m.get("content", "")) for m in self._history[-6:] if m.get("role") == "user")
+            picked = tool_select.select(tools, recent, getattr(self, "_tool_limit", tool_select.DEFAULT_LIMIT))
+            if picked:
+                return picked
+        except Exception:
+            pass
         return tools
 
     def _anthropic_tool_schemas(self) -> list[dict]:
@@ -400,7 +410,13 @@ class Brain:
             except groq.RateLimitError as e:
                 raise BrainError("AI service rate limit reached — try again in a moment.") from e
             except groq.APIStatusError as e:
-                raise BrainError(f"AI service error ({e.status_code}).") from e
+                if e.status_code == 413 and getattr(self, "_tool_limit", 99) > 8:
+                    # Request too big for this plan: offer fewer tools and try again.
+                    self._tool_limit = 8
+                    tools = self._openai_style_tool_schemas() if self._router else None
+                    continue
+                raise BrainError("This request is too big for the AI plan in use (413). "
+                                 "Try a shorter message, or switch AI provider/model in Settings.") from e
 
             message = response.choices[0].message
             tool_calls = getattr(message, "tool_calls", None)

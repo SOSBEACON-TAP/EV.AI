@@ -1,5 +1,8 @@
 EV AI 1.0.46
 
+FIXED
+- "AI service error (413)" on free AI plans: EV used to describe all of its 110+ tools in every request, which became too big. It now sends only the tools that match what you just said (a timer request carries about 1,800 tokens instead of 8,000), and if a plan still refuses, it retries with fewer tools and then gives a clear message instead of a bare number.
+
 NEW
 - Google verification pages: EV AI now has a home page, a full privacy policy and terms of service (docs/, published on GitHub Pages) so Google can verify the "Sign in with Google" screen. No change to how the app works.
 
