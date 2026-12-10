@@ -115,6 +115,10 @@ class Brain:
             if k and k not in self._keys:
                 self._keys.append(k)
         self._key_index = 0
+        # A second provider to use when every key of the main one is rate-limited or refuses the
+        # request as too big. Set in Settings (AI_FALLBACK_PROVIDER / AI_FALLBACK_KEY / AI_FALLBACK_MODEL).
+        self._primary = None            # (provider, model, keys) saved while the fallback is in use
+        self._fallback_until = 0.0
 
         if not self._api_key:
             return  # stays unconfigured — is_configured will be False
@@ -157,6 +161,51 @@ class Brain:
         self._init_client(self._keys[self._key_index])
         print(f"[EV AI] Switched to backup API key #{self._key_index + 1}")
         return self._client is not None
+
+    _FALLBACK_MINUTES = 5
+    _DEFAULT_MODELS = {"gemini": "gemini-3.8-flash", "groq": "openai/gpt-oss-120b", "anthropic": "claude-sonnet-4-6"}
+
+    def _fallback_settings(self):
+        provider = os.getenv("AI_FALLBACK_PROVIDER", "").strip().lower()
+        key = os.getenv("AI_FALLBACK_KEY", "").strip()
+        if not provider or not key or provider == self.provider:
+            return None
+        model = os.getenv("AI_FALLBACK_MODEL", "").strip() or self._DEFAULT_MODELS.get(
+            provider, (OPENAI_COMPATIBLE.get(provider) or ("", "", "", ""))[1])
+        if not model:
+            return None
+        return provider, key, model
+
+    def _use_fallback_provider(self) -> bool:
+        """Switch to the backup provider for a few minutes. False if none is set or already on it."""
+        import time
+        if self._primary is not None:
+            return False
+        fb = self._fallback_settings()
+        if not fb:
+            return False
+        provider, key, model = fb
+        self._primary = (self.provider, self.model, list(self._keys), self._key_index)
+        self.provider, self.model = provider, model
+        self._keys, self._key_index = [key], 0
+        self._init_client(key)
+        if self._client is None:
+            self._restore_primary()
+            return False
+        self._fallback_until = time.time() + self._FALLBACK_MINUTES * 60
+        print(f"[EV AI] Main AI is limited - using backup provider {provider} for {self._FALLBACK_MINUTES} min")
+        return True
+
+    def _restore_primary(self) -> None:
+        if self._primary is None:
+            return
+        self.provider, self.model, self._keys, self._key_index = self._primary
+        self._primary = None
+        self._init_client(self._keys[self._key_index] if self._keys else "")
+
+    @property
+    def using_fallback(self) -> bool:
+        return self._primary is not None
 
     @property
     def is_configured(self) -> bool:
@@ -230,6 +279,11 @@ class Brain:
                 "No AI_API_KEY configured. Add one to your .env file to enable EV's AI brain."
             )
 
+        import time
+        if self._primary is not None and time.time() > self._fallback_until:
+            self._restore_primary()         # try the main provider again
+
+        self._tool_limit = 28               # may be lowered during a request that came back too big
         self._history.append({"role": "user", "content": user_text})
         self._trim_history()
 
@@ -246,6 +300,8 @@ class Brain:
                 msg = str(e).lower()
                 if ("rate limit" in msg or "invalid api key" in msg) and self._switch_key():
                     continue            # try again with the next backup key
+                if ("rate limit" in msg or "(413)" in msg or "too big" in msg) and self._use_fallback_provider():
+                    continue            # every key is used up: try the backup provider
                 if self._key_index and self._keys:
                     self._key_index = 0                 # all keys tried: start from the main key next time
                     self._init_client(self._keys[0])

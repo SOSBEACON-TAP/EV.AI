@@ -1,5 +1,8 @@
 EV AI 1.0.46
 
+NEW
+- BACKUP AI (Settings, AI PROVIDER): pick a second AI service and its key. If every key of your main AI is rate-limited, or a request is too big for its plan, EV uses the backup for 5 minutes and then tries the main one again. Applies after a restart.
+
 FIXED
 - "AI service error (413)" on free AI plans: EV used to describe all of its 110+ tools in every request, which became too big. It now sends only the tools that match what you just said (a timer request carries about 1,800 tokens instead of 8,000), and if a plan still refuses, it retries with fewer tools and then gives a clear message instead of a bare number.
 

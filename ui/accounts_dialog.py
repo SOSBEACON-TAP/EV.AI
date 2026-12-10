@@ -219,6 +219,25 @@ class AccountsDialog(QDialog):
             root.addWidget(field)
             self._backup_keys.append((n, field))
 
+        fb_note = QLabel("Backup AI (optional): if every key above is rate-limited or the request is too big for the plan, "
+                         "EV uses this other AI for a few minutes, then goes back to the main one.")
+        fb_note.setWordWrap(True)
+        root.addWidget(fb_note)
+        self._fb_provider = QComboBox()
+        self._fb_provider.addItem("No backup AI", "")
+        for label, value, _m in _PROVIDERS:
+            if value != "custom":
+                self._fb_provider.addItem(label, value)
+        self._fb_provider.setCurrentIndex(max(self._fb_provider.findData((os.getenv("AI_FALLBACK_PROVIDER") or "").lower()), 0))
+        root.addWidget(self._fb_provider)
+        self._fb_key = _secret_field(bool(os.getenv("AI_FALLBACK_KEY")))
+        self._fb_key.setPlaceholderText("backup AI key — saved, leave blank to keep it" if os.getenv("AI_FALLBACK_KEY")
+                                        else "backup AI key")
+        root.addWidget(self._fb_key)
+        self._fb_model = QLineEdit(os.getenv("AI_FALLBACK_MODEL", ""))
+        self._fb_model.setPlaceholderText("backup model (leave empty for the default)")
+        root.addWidget(self._fb_model)
+
         root.addWidget(QLabel("Model"))
         self._model = QLineEdit(settings.AI_MODEL)
         root.addWidget(self._model)
@@ -526,6 +545,13 @@ class AccountsDialog(QDialog):
         }
         if new_key:
             updates["AI_API_KEY"] = new_key
+        fb_provider = self._fb_provider.currentData() or ""
+        updates["AI_FALLBACK_PROVIDER"] = fb_provider or None
+        updates["AI_FALLBACK_MODEL"] = (self._fb_model.text().strip() or None) if fb_provider else None
+        if not fb_provider:
+            updates["AI_FALLBACK_KEY"] = None
+        elif self._fb_key.text().strip():
+            updates["AI_FALLBACK_KEY"] = self._fb_key.text().strip()
         for n, field in self._backup_keys:
             if field.text().strip():
                 updates[f"AI_API_KEY_{n}"] = field.text().strip()
