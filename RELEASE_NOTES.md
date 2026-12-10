@@ -1,3 +1,8 @@
+EV AI 1.0.46
+
+NEW
+- Google verification pages: EV AI now has a home page, a full privacy policy and terms of service (docs/, published on GitHub Pages) so Google can verify the "Sign in with Google" screen. No change to how the app works.
+
 EV AI 1.0.45
 
 NEW
