@@ -37,6 +37,7 @@ from core import devices, diagnostics, profiles, updates, user_prefs
 from core.log_buffer import LOG
 from core.pycache_cleaner import clear_pycache
 from ui.accounts_dialog import AccountsDialog, _TaskWorker
+from ui.adblock_dialog import AdBlockDialog
 from ui.widgets import set_hover_sound_enabled
 from app_version import BUILD as _BUILD
 from ui.gesture_guide import GUIDE_HTML, GestureGuide
@@ -113,6 +114,14 @@ class SettingsDialog(QDialog):
     focus_toggle_requested = Signal()
     ask_ai_requested = Signal(str)
     look_changed = Signal()
+
+    def _open_adblock(self, *_):
+        try:
+            AdBlockDialog(self).exec()
+        except Exception as e:                  # never fail silently: say what went wrong
+            import traceback
+            traceback.print_exc()
+            QMessageBox.warning(self, "System ad blocker", f"Couldn't open the system ad blocker:\n{e}")
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -475,7 +484,7 @@ class SettingsDialog(QDialog):
         root.addWidget(_note_label("The ad still plays; you just do not hear it. Spotify's volume comes back when the music does. "
                                    "If Spotify's own mixer volume is muted by you, EV leaves it alone."))
         adblock_btn = QPushButton("System ad blocker…")
-        adblock_btn.clicked.connect(lambda: __import__("ui.adblock_dialog", fromlist=["AdBlockDialog"]).AdBlockDialog(self).exec())
+        adblock_btn.clicked.connect(self._open_adblock)
         root.addWidget(adblock_btn)
 
         root.addWidget(_divider())

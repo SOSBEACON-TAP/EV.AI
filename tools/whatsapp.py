@@ -297,14 +297,24 @@ def _send_via_link(contact: str, message: str) -> dict:
         except Exception:
             opened_app = False
     if not opened_app:
+        url = f"https://web.whatsapp.com/send?phone={num}&text={text}"
+        try:                                           # with the EV Chrome extension, it opens the chat AND clicks Send itself
+            from core import browser_bridge
+            b = browser_bridge.get()
+            if b is not None and b.connected and b.send({"action": "open_url", "url": url}) and b.send({"action": "wa_send"}):
+                return {"status": "sent", "contact": contact, "via": "WhatsApp Web",
+                        "note": "WhatsApp Web is open and EV AI's Chrome extension is clicking Send. If the message is still in the "
+                                "box after about 30 seconds, press Enter. The first time, scan the QR code with your phone."}
+        except Exception:
+            pass
         try:
             import webbrowser
-            webbrowser.open(f"https://web.whatsapp.com/send?phone={num}&text={text}")
+            webbrowser.open(url)
         except Exception as e:
             return {"error": f"Could not open WhatsApp Web: {e}"}
     # Press Enter once a WhatsApp window is in front. WhatsApp Web needs longer to load the chat than the app does, and
     # Enter on an empty message box does nothing, so a second try later is harmless. Never press it into another window.
-    waits = (2.0,) if opened_app else (9.0, 5.0)
+    waits = (2.0,) if opened_app else (9.0, 6.0, 6.0)
     sent = False
     try:
         from core.focus_match import active_window

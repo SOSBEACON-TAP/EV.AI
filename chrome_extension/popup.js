@@ -229,3 +229,36 @@ $("adSite").onclick = async () => {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true }); if (tab) chrome.tabs.reload(tab.id);
 };
 adsRefresh();
+
+
+// ---- 1.12: read text from the screen, dark mode, screenshot
+$("ocr").onclick = async () => {
+  const r = await chrome.runtime.sendMessage({ type: "area" });
+  if (r && r.ok) window.close(); else $("checkOut").textContent = "Open a normal web page first.";
+};
+$("ocrAll").onclick = async () => { await chrome.runtime.sendMessage({ type: "visible_ocr" }); window.close(); };
+$("shot").onclick = async () => {
+  const r = await chrome.runtime.sendMessage({ type: "shot" });
+  $("shot").textContent = r && r.ok ? "Saved to Downloads" : "Can't capture this page";
+};
+async function darkHostOf(tab) { try { return new URL(tab.url).hostname; } catch (e) { return ""; } }
+async function darkRefresh() {
+  const tab = await activeTabP(); if (!tab) return;
+  try { const r = await chrome.tabs.sendMessage(tab.id, { type: "dark_get" }); $("dark").textContent = r && r.on ? "Dark mode ON (undo)" : "Dark mode"; }
+  catch (e) { $("dark").disabled = true; $("dark").title = "Not available on this page"; }
+}
+async function activeTabP() { const [t] = await chrome.tabs.query({ active: true, currentWindow: true }); return t; }
+$("dark").onclick = async () => {
+  const tab = await activeTabP(); if (!tab) return;
+  try {
+    const now = await chrome.tabs.sendMessage(tab.id, { type: "dark_get" });
+    const want = !(now && now.on);
+    await chrome.tabs.sendMessage(tab.id, { type: "dark_set", on: want });
+    const host = await darkHostOf(tab);
+    const { darkHosts = [] } = await chrome.storage.local.get("darkHosts");
+    const next = darkHosts.filter((h) => h !== host); if (want && host) next.push(host);
+    await chrome.storage.local.set({ darkHosts: next.slice(-200) });
+    $("dark").textContent = want ? "Dark mode ON (undo)" : "Dark mode";
+  } catch (e) { $("dark").textContent = "Can't change this page"; }
+};
+darkRefresh();

@@ -7,8 +7,8 @@ from datetime import date
 from PySide6.QtCore import QRectF, Qt, QTimer
 from PySide6.QtGui import QColor, QFont, QPainter
 from PySide6.QtWidgets import (
-    QCheckBox, QComboBox, QDialog, QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPushButton,
-    QVBoxLayout, QWidget,
+    QCheckBox, QComboBox, QDialog, QFrame, QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPushButton,
+    QScrollArea, QVBoxLayout, QWidget,
 )
 
 from core import app_usage, user_prefs
@@ -106,8 +106,24 @@ class InsightsDialog(QDialog):
         super().__init__(parent)
         self.setWindowTitle("App Usage Insights")
         self.setStyleSheet(dialog_stylesheet(user_prefs.get("theme")))
-        self.resize(520, 640)
-        root = QVBoxLayout(self)
+        # The window can be taller than a laptop screen, so everything sits in a scroll area and the window
+        # is sized to fit the screen it opens on.
+        try:
+            avail = (parent.screen() if parent is not None else self.screen()).availableGeometry().height()
+        except Exception:
+            avail = 800
+        self.resize(540, max(380, min(640, int(avail * 0.8))))
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        content = QWidget()
+        scroll.setWidget(content)
+        outer.addWidget(scroll)
+        root = QVBoxLayout(content)
+        root.setContentsMargins(14, 12, 14, 12)
         root.setSpacing(8)
 
         top = QHBoxLayout()

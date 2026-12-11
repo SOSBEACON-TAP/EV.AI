@@ -89,6 +89,35 @@ async function openBarWith(tab, payload) {   // payload: { question } to ask, or
   } catch (e) { /* page not allowed */ }
 }
 
+
+// WhatsApp Web opened by EV with the message already typed: wait for the chat, then click Send.
+async function waSend() {
+  let tab = null;
+  for (let i = 0; i < 60 && !tab; i++) {               // the tab may still be opening (up to 30 s)
+    const tabs = await chrome.tabs.query({ url: "https://web.whatsapp.com/*" });
+    tab = tabs.find((t) => t.active) || tabs.sort((a, b) => b.id - a.id)[0] || null;
+    if (!tab) await new Promise((r) => setTimeout(r, 500));
+  }
+  if (!tab) return;
+  const [r] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: async () => {
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    for (let i = 0; i < 90; i++) {                      // up to 45 s for the chat to load
+      const box = document.querySelector("footer [contenteditable='true']") || document.querySelector("div[contenteditable='true'][data-tab]");
+      const icon = document.querySelector("footer span[data-icon='send']") || document.querySelector("span[data-icon='send']");
+      const btn = (icon && icon.closest("button")) || document.querySelector("footer button[aria-label='Send']");
+      if (box && (box.innerText || "").trim() && btn) { await sleep(400); btn.click(); await sleep(800); return "sent"; }
+      if (box && (box.innerText || "").trim() && i > 20) {   // no button found: press Enter inside the box instead
+        box.focus();
+        for (const t of ["keydown", "keypress", "keyup"]) box.dispatchEvent(new KeyboardEvent(t, { key: "Enter", code: "Enter", keyCode: 13, which: 13, bubbles: true }));
+        await sleep(800); return "enter";
+      }
+      await sleep(500);
+    }
+    return "timeout";
+  } });
+  return r && r.result;
+}
+
 async function run(cmd) {
   const tab = await activeTab();
   const inTab = (func, args = []) => chrome.scripting.executeScript({ target: { tabId: tab.id }, func, args });
@@ -145,6 +174,7 @@ async function run(cmd) {
     case "freeze_tabs": return freezeTabs(true);
     case "restore_tabs": return restoreFrozen();
     case "read_later": return readLater(tab);
+    case "wa_send": return waSend();   // WhatsApp Web has the message typed: click Send (a program pressing Enter is unreliable)
     case "page_text": {   // EV asked about the page: send it back to EV on this PC
       if (!tab || !/^https?:/.test(tab.url || "")) return;
       const [res] = await inTab(grabPage);
@@ -208,6 +238,86 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   else if (msg.type === "freeze") { freezeTabs(!!msg.close).then((n) => sendResponse({ n })); return true; }
   else if (msg.type === "restore") { restoreFrozen(msg.id).then((n) => sendResponse({ n })); return true; }
   else if (msg.type === "later") { activeTab().then(readLater).then((ok) => sendResponse({ ok })); return true; }
+});
+
+
+// ---- 1.12: read text from pictures (EV AI's vision does the reading), dark mode, screenshots
+const IMG_OK = ["image/png", "image/jpeg", "image/webp", "image/gif"];
+function toBase64(buf) {
+  const bytes = new Uint8Array(buf); let bin = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+async function prepImage(blob) {   // small enough and a type EV accepts: send as is; otherwise redraw smaller as JPEG
+  if (IMG_OK.includes(blob.type) && blob.size <= 3500000) return { blob, mime: blob.type };
+  const bmp = await createImageBitmap(blob);
+  const k = Math.min(1, 1800 / Math.max(bmp.width, bmp.height));
+  const c = new OffscreenCanvas(Math.max(1, Math.round(bmp.width * k)), Math.max(1, Math.round(bmp.height * k)));
+  const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.drawImage(bmp, 0, 0, c.width, c.height);
+  return { blob: await c.convertToBlob({ type: "image/jpeg", quality: 0.85 }), mime: "image/jpeg" };
+}
+async function sendImage(blob, mode) {
+  const t = await token();
+  if (!t) return "EV AI is not paired with Chrome yet. Click the EV icon in the toolbar and pair it.";
+  let prep;
+  try { prep = await prepImage(blob); } catch (e) { return "I can't open this kind of picture. Try 'Read text from an area' and drag a box over it."; }
+  try {
+    const r = await fetch(BASE + "/image", { method: "POST", headers: { "Content-Type": "application/json", "X-EV-Token": t },
+      body: JSON.stringify({ image: toBase64(await prep.blob.arrayBuffer()), mime: prep.mime, mode }), signal: AbortSignal.timeout(120000) });
+    if (r.status === 401) { await chrome.storage.local.remove("token"); return "Pairing expired. Pair EV AI again from the toolbar icon."; }
+    if (!r.ok) return "EV AI could not read that picture.";
+    return (await r.json()).text || "No text found.";
+  } catch (e) { return "Couldn't reach EV AI. Is it running?"; }
+}
+async function readPicture(tab, blobPromise, mode) {
+  await openBarWith(tab, { show: mode === "read" ? "EV is reading the text in the picture…" : "EV is looking at the picture…" });
+  let text;
+  try { text = await sendImage(await blobPromise, mode); } catch (e) { text = "I couldn't get that picture. Use 'Read text from an area' and drag a box over it."; }
+  await openBarWith(tab, { show: text });
+}
+async function startArea(tab) {
+  if (!tab || !/^https?:/.test(tab.url || "")) return false;
+  try { await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["area.js"] }); return true; } catch (e) { return false; }
+}
+async function shotBlob(tab) {
+  return (await fetch(await chrome.tabs.captureVisibleTab(tab.windowId, { format: "png" }))).blob();
+}
+async function cropShot(tab, r, dpr) {
+  const bmp = await createImageBitmap(await shotBlob(tab));
+  const sx = Math.max(0, Math.round(r.x * dpr)), sy = Math.max(0, Math.round(r.y * dpr));
+  const sw = Math.min(bmp.width - sx, Math.round(r.w * dpr)), sh = Math.min(bmp.height - sy, Math.round(r.h * dpr));
+  const c = new OffscreenCanvas(Math.max(1, sw), Math.max(1, sh));
+  c.getContext("2d").drawImage(bmp, sx, sy, sw, sh, 0, 0, sw, sh);
+  return c.convertToBlob({ type: "image/png" });
+}
+async function saveShot(tab) {
+  const url = await chrome.tabs.captureVisibleTab(tab.windowId, { format: "png" });
+  const stamp = new Date().toISOString().replace(/[:T]/g, "-").slice(0, 19);
+  await chrome.downloads.download({ url, filename: "EV-screenshot-" + stamp + ".png" });
+}
+function makeMenus() {
+  chrome.contextMenus.removeAll(() => {
+    chrome.contextMenus.create({ id: "ev_read_image", title: "EV: read the text in this image", contexts: ["image"] });
+    chrome.contextMenus.create({ id: "ev_explain_image", title: "EV: explain this image", contexts: ["image"] });
+    chrome.contextMenus.create({ id: "ev_read_area", title: "EV: read text from an area of this page", contexts: ["page", "frame"] });
+  });
+}
+chrome.runtime.onInstalled.addListener(makeMenus);
+chrome.runtime.onStartup.addListener(makeMenus);
+chrome.contextMenus.onClicked.addListener(async (info, tab) => {
+  if (!tab) return;
+  if (info.menuItemId === "ev_read_area") return startArea(tab);
+  if (info.menuItemId === "ev_read_image" || info.menuItemId === "ev_explain_image") {
+    const mode = info.menuItemId === "ev_read_image" ? "read" : "explain";
+    readPicture(tab, fetch(info.srcUrl).then((r) => { if (!r.ok) throw new Error("fetch"); return r.blob(); }), mode);
+  }
+});
+chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+  if (!msg) return;
+  if (msg.type === "area") { activeTab().then(startArea).then((ok) => sendResponse({ ok })); return true; }
+  if (msg.type === "area_done" && sender.tab) { readPicture(sender.tab, cropShot(sender.tab, msg.rect, msg.dpr || 1), "read"); return; }
+  if (msg.type === "visible_ocr") { activeTab().then((tab) => { if (tab) readPicture(tab, shotBlob(tab), "read"); sendResponse({ ok: !!tab }); }); return true; }
+  if (msg.type === "shot") { activeTab().then(saveShot).then(() => sendResponse({ ok: true })).catch(() => sendResponse({ ok: false })); return true; }
 });
 
 // ---- command bar: the question goes to EV AI on this PC and the answer comes back (only when you press Enter)

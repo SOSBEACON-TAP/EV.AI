@@ -262,7 +262,7 @@ class MainWindow(QMainWindow):
         if user_prefs.get("chrome_bridge"):
             try:
                 from core import browser_bridge
-                browser_bridge.create(self._bridge_ask, self.bridge_reply.emit, self._bridge_count, self._bridge_site).start()
+                browser_bridge.create(self._bridge_ask, self.bridge_reply.emit, self._bridge_count, self._bridge_site, self._bridge_image).start()
             except Exception as e:
                 print(f"[EV AI] Chrome bridge unavailable: {e}")
         self._start_karen()
@@ -374,6 +374,12 @@ class MainWindow(QMainWindow):
         layout = QHBoxLayout(bar)
         layout.setContentsMargins(20, 0, 20, 0)
 
+        try:                                   # the EV logo: six rings that each turn on their own
+            from ui.startup_screen import _SpinLogo
+            layout.addWidget(_SpinLogo(42))
+            layout.addSpacing(10)
+        except Exception:
+            pass
         logo = QLabel(settings.APP_NAME)
         logo.setObjectName("LogoLabel")
         self._logo_label = logo
@@ -507,6 +513,14 @@ class MainWindow(QMainWindow):
         """The extension reports time spent on a website (worker thread)."""
         from core import app_usage
         app_usage.add_site_time(host, seconds)
+
+    def _bridge_image(self, data: bytes, mime: str, mode: str) -> str:
+        """The Chrome extension sent a picture to read or explain (worker thread)."""
+        if not AI_AVAILABLE:
+            return "The AI isn't available on the computer."
+        if getattr(self, "_page_brain", None) is None:
+            self._page_brain = Brain(router=None)
+        return self._page_brain.read_image_text(data, mime, mode)
 
     def _bridge_ask(self, question: str, page: dict) -> str:
         """A question about a web page you chose to share from the Chrome extension (worker thread)."""
@@ -840,7 +854,8 @@ class MainWindow(QMainWindow):
                  ("📱 MESSAGE PHONE", lambda: self._open_compose("phone")), ("📞 CALL PHONE", self._open_call),
                  ("👥 SAVED CONTACTS", self._open_contacts), ("🗂 SPACES", self._open_spaces),
                  ("🧠 EV BRAIN", self._open_brain), ("🕒 SCHEDULED", self._open_scheduled),
-                 ("🔌 DEVICES", self._open_devices), ("🤝 FRIENDS", self._open_friends)]
+                 ("🔌 DEVICES", self._open_devices), ("🤝 FRIENDS", self._open_friends),
+                 ("🛡 AD BLOCKER", self._open_adblock)]
         for i, (label, fn) in enumerate(extra):
             b = HoverButton(label)
             b.setMinimumHeight(30)
@@ -1245,6 +1260,17 @@ class MainWindow(QMainWindow):
         from core import parent_report
         if parent_report.due():
             threading.Thread(target=parent_report.send_if_due, daemon=True).start()
+
+    def _open_adblock(self) -> None:
+        """EV ACTIONS > AD BLOCKER: the system-wide ad blocker (hosts file) and how to block ads in Chrome."""
+        try:
+            from ui.adblock_dialog import AdBlockDialog
+            AdBlockDialog(self).exec()
+        except Exception as e:
+            import traceback
+            traceback.print_exc()
+            from PySide6.QtWidgets import QMessageBox
+            QMessageBox.warning(self, "Ad blocker", f"Couldn't open the ad blocker:\n{e}")
 
     def _open_friends(self) -> None:
         from ui.friends_dialog import FriendsDialog

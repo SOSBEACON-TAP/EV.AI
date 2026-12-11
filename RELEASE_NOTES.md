@@ -1,6 +1,16 @@
 EV AI 1.0.46
 
 FIXED
+- WhatsApp: a message no longer sits in the box waiting for Enter. With the EV Chrome extension connected, the extension clicks Send itself once the chat has loaded; without it, EV waits longer and tries Enter more than once.
+- The App Usage Insights window is no longer taller than the screen: it fits the screen and scrolls.
+- The EV logo in the main window header now turns (each ring on its own).
+- SYSTEM AD BLOCKER opens again from Settings (errors are now shown instead of ignored), and there is a new AD BLOCKER button in EV ACTIONS.
+
+NEW (Chrome extension 1.12.0)
+- Read text from a picture: right-click any image, "EV: read the text in this image" (or "explain this image"). Also "Read text: drag a box" and "Read all text on screen" in the EV popup. EV AI on your PC reads it using the AI you set up (needs a vision-capable model).
+- Dark mode for any website (remembered per site) and Save screenshot.
+
+FIXED
 - SETTINGS KEPT BETWEEN BUILDS: a new build downloaded and extracted into a new folder used to start with empty settings. EV now keeps a copy of your settings (keys, preferences, contacts, Google sign-in, history) in your Windows profile (AppData\\EV_AI\\carry) while it runs, and a new folder gets them back on its first start. It never overwrites files the new folder already has. WhatsApp's browser login is not copied, so scan the QR code again if asked. Run this build for a minute before moving to the next one so the copy exists.
 
 NEW

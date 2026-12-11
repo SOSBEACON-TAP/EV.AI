@@ -17,6 +17,7 @@ EV -> extension:  commands such as {"action": "scroll", "dir": "down"}
 from __future__ import annotations
 
 import hmac
+import base64
 import json
 import queue
 import re
@@ -31,11 +32,13 @@ from urllib.parse import quote_plus
 PORT = 47615
 HOST = "127.0.0.1"
 MAX_BODY = 600_000            # ~600 KB of page text at most
+MAX_IMAGE_BODY = 7_500_000    # a picture sent for reading (base64 text), about 5 MB of image
+IMAGE_MIMES = {"image/png", "image/jpeg", "image/webp", "image/gif"}
 CONNECTED_WITHIN_S = 45       # extension counts as connected if it polled this recently
 
 ACTIONS = {"open_url", "search", "scroll", "click", "new_tab", "close_tab", "next_tab", "prev_tab",
            "back", "forward", "reload", "switch_tab", "page_text",
-           "mute_tabs", "unmute_tabs", "close_duplicates", "reader_view", "check_page", "freeze_tabs", "restore_tabs", "read_later"}
+           "mute_tabs", "unmute_tabs", "close_duplicates", "reader_view", "check_page", "freeze_tabs", "restore_tabs", "read_later", "wa_send"}
 
 
 def _store() -> Path:
@@ -81,10 +84,11 @@ def clean_command(cmd: dict) -> dict | None:
 
 
 class Bridge:
-    def __init__(self, ask_fn=None, reply_fn=None, port: int = PORT, store: Path | None = None, count_fn=None, site_fn=None):
+    def __init__(self, ask_fn=None, reply_fn=None, port: int = PORT, store: Path | None = None, count_fn=None, site_fn=None, image_fn=None):
         self.blocked_sites: list[str] = []      # Karen mode: sites the extension must block
         self.allow_only = False                 # Karen mode: block EVERYTHING except allowed_sites
         self.allowed_sites: list[str] = []
+        self.image_fn = image_fn      # image_fn(bytes, mime, mode) -> str: read the text in a picture ("read") or describe it ("explain")
         self.site_fn = site_fn        # site_fn(host, seconds): time on a website (the extension reports it about once a minute)
         self.count_fn = count_fn      # count_fn(site, n) -> today's total; called when the extension counts shorts
         self.ask_fn = ask_fn          # ask_fn(question, page) -> str   (runs on a worker thread)
@@ -221,7 +225,7 @@ class Bridge:
 
             def _body(self) -> dict:
                 n = int(self.headers.get("Content-Length") or 0)
-                if n > MAX_BODY:
+                if n > (MAX_IMAGE_BODY if self.path == "/image" else MAX_BODY):
                     raise ValueError("too large")
                 return json.loads(self.rfile.read(n) or b"{}")
 
@@ -289,6 +293,18 @@ class Bridge:
                     self._send(200, {"ok": True})
                     threading.Thread(target=bridge._voice_answer, args=(q, page), daemon=True).start()
                     return
+                if self.path == "/image":                         # a picture the user chose: read its text / explain it
+                    mode, mime = str(data.get("mode", "read")), str(data.get("mime", ""))
+                    try:
+                        raw = base64.b64decode(str(data.get("image", "")), validate=True)
+                    except Exception:
+                        raw = b""
+                    if bridge.image_fn is None or mode not in ("read", "explain") or mime not in IMAGE_MIMES or not 100 <= len(raw) <= 5_500_000:
+                        return self._send(400, {"error": "bad request"})
+                    try:
+                        return self._send(200, {"text": bridge.image_fn(raw, mime, mode)})
+                    except Exception as e:
+                        return self._send(200, {"text": f"Sorry, I couldn't read that picture: {e}"})
                 if self.path == "/count":                         # short videos scrolled (YouTube Shorts, Reels, TikTok)
                     site, n = str(data.get("site", ""))[:20], data.get("n", 1)
                     if bridge.count_fn is None or not isinstance(n, int) or not 1 <= n <= 50:
@@ -346,8 +362,8 @@ def get() -> Bridge | None:
     return _instance
 
 
-def create(ask_fn=None, reply_fn=None, count_fn=None, site_fn=None) -> Bridge:
+def create(ask_fn=None, reply_fn=None, count_fn=None, site_fn=None, image_fn=None) -> Bridge:
     global _instance
     if _instance is None:
-        _instance = Bridge(ask_fn, reply_fn, count_fn=count_fn, site_fn=site_fn)
+        _instance = Bridge(ask_fn, reply_fn, count_fn=count_fn, site_fn=site_fn, image_fn=image_fn)
     return _instance

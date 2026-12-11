@@ -742,6 +742,37 @@ class Brain:
         self._trim_history()
         return text
 
+    READ_PROMPT = (
+        "Transcribe ALL the text visible in this image exactly as written, keeping the line breaks and "
+        "the reading order. Do not add commentary, translations or descriptions. If there is no readable "
+        "text, answer exactly: No text found."
+    )
+    EXPLAIN_PROMPT = (
+        "Describe this image briefly and clearly. If it contains text, a chart, a diagram, an error message "
+        "or a problem to solve, read it and explain what it means in simple words. Keep it short."
+    )
+
+    def read_image_text(self, image_bytes: bytes, mime: str, mode: str = "read") -> str:
+        """For the Chrome extension: read the text in a picture (mode 'read') or explain it (mode 'explain').
+        Stands alone: nothing is added to the conversation history. Raises BrainError on failure."""
+        if self._init_error:
+            raise BrainError(self._init_error)
+        if not self.is_configured:
+            raise BrainError("No AI_API_KEY configured.")
+        prompt = self.READ_PROMPT if mode == "read" else self.EXPLAIN_PROMPT
+        try:
+            if self.provider == "gemini":
+                text = self._observe_gemini(image_bytes, prompt, 2000, mime)
+            elif self.provider == "groq" or self.provider in OPENAI_COMPATIBLE:
+                text = self._observe_groq(image_bytes, prompt, 2000, mime)
+            else:
+                text = self._observe_anthropic(image_bytes, prompt, 2000, mime)
+        except BrainError:
+            raise
+        except Exception as e:
+            raise BrainError(f"Unexpected AI error: {e}") from e
+        return (text or "").strip() or "No text found."
+
     def _trim_history(self) -> None:
         # Bounded short-term context, not a full transcript — keeps
         # token usage predictable on long-running sessions.
