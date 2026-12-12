@@ -9,7 +9,7 @@ from __future__ import annotations
 import threading
 
 from PySide6.QtCore import Signal
-from PySide6.QtWidgets import QDialog, QHBoxLayout, QLabel, QPushButton, QVBoxLayout
+from PySide6.QtWidgets import QDialog, QHBoxLayout, QLabel, QMessageBox, QPushButton, QVBoxLayout
 
 from core import hosts_blocker, user_prefs
 from ui.theme import dialog_stylesheet
@@ -65,10 +65,24 @@ class AdBlockDialog(QDialog):
         lay.addWidget(spot_info)
         self.spotify = WrapCheckBox("Mute Spotify while an ad plays")
         self.spotify.setChecked(bool(user_prefs.get("spotify_ad_mute")))
-        self.spotify.toggled.connect(lambda on: user_prefs.set_value("spotify_ad_mute", bool(on)))
+        self.spotify.toggled.connect(self._spotify_toggled)
         lay.addWidget(self.spotify)
         self._finished.connect(self._after_set)
         self._refresh()
+
+    def _spotify_toggled(self, on: bool) -> None:
+        """Saves the choice AND starts or stops the watcher right now (it used to start only at the next launch)."""
+        user_prefs.set_value("spotify_ad_mute", bool(on))
+        try:
+            from core import spotify_mute
+            if on:
+                if not spotify_mute.start():
+                    QMessageBox.warning(self, "Spotify mute", "Could not start the Spotify watcher on this computer "
+                                        "(needs Windows and the audio parts, pycaw and comtypes).")
+            else:
+                spotify_mute.stop()
+        except Exception as e:
+            QMessageBox.warning(self, "Spotify mute", f"Could not change it: {e}")
 
     def _refresh(self) -> None:
         on = hosts_blocker.is_on()
