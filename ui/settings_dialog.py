@@ -36,6 +36,7 @@ from config import settings, APP_ROOT
 from core import devices, diagnostics, profiles, updates, user_prefs
 from core.log_buffer import LOG
 from core.pycache_cleaner import clear_pycache
+from ui.wrapcheck import WrapCheckBox
 from ui.accounts_dialog import AccountsDialog, _TaskWorker
 from ui.adblock_dialog import AdBlockDialog
 from ui.widgets import set_hover_sound_enabled
@@ -150,6 +151,7 @@ class SettingsDialog(QDialog):
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.NoFrame)
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        scroll.horizontalScrollBar().valueChanged.connect(lambda _v, _b=scroll.horizontalScrollBar(): _b.setValue(0))   # never sideways
         body = QWidget()
         body.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
         scroll.setWidget(body)
@@ -255,7 +257,7 @@ class SettingsDialog(QDialog):
         root.addWidget(_note_label("Professional = precise and formal. Friendly = warm and upbeat. "
                                    "Humorous = playful. Applies from the next reply; it never changes what EV is allowed to do."))
 
-        self._voice_check = QCheckBox("Give each personality its own voice (natural voices, needs internet)")
+        self._voice_check = WrapCheckBox("Give each personality its own voice (natural voices, needs internet)")
         self._voice_check.setChecked(user_prefs.get("voice_per_personality"))
         self._voice_check.toggled.connect(lambda on: user_prefs.set_value("voice_per_personality", on))
         root.addWidget(self._voice_check)
@@ -451,7 +453,7 @@ class SettingsDialog(QDialog):
         root.addWidget(_note_label("Shows how long you spend in each app (the window in front), top apps, "
                                    "categories and a 7-day trend. Stored only on this computer — no window titles, "
                                    "no screenshots."))
-        self._usage_check = QCheckBox("Track which app I'm using")
+        self._usage_check = WrapCheckBox("Track which app I'm using")
         self._usage_check.setChecked(user_prefs.get("usage_tracking"))
         self._usage_check.toggled.connect(lambda on: user_prefs.set_value("usage_tracking", on))
         root.addWidget(self._usage_check)
@@ -468,7 +470,7 @@ class SettingsDialog(QDialog):
         root.addWidget(_note_label("Chrome: use the Block ads switch in the EV extension. Other programs: the system ad blocker "
                                    "blocks known ad and tracker servers for every app (Windows asks permission). It cannot remove "
                                    "ads an app streams itself, such as Spotify's audio ads."))
-        self._spotify_mute = QCheckBox("Mute Spotify while an ad plays (only Spotify's volume, not the computer's)")
+        self._spotify_mute = WrapCheckBox("Mute Spotify while an ad plays (only Spotify's volume, not the computer's)")
         self._spotify_mute.setChecked(user_prefs.get("spotify_ad_mute"))
 
         def _spotify_toggled(on: bool) -> None:
@@ -527,7 +529,7 @@ class SettingsDialog(QDialog):
         code_row.addWidget(self._device_connect_btn)
         code_row.addWidget(self._device_disconnect_btn)
         root.addLayout(code_row)
-        self._call_check = QCheckBox("Ring my phone if the computer shuts down while EV is working")
+        self._call_check = WrapCheckBox("Ring my phone if the computer shuts down while EV is working")
         self._call_check.setChecked(user_prefs.get("call_on_shutdown"))
         self._call_check.toggled.connect(lambda on: user_prefs.set_value("call_on_shutdown", on))
         root.addWidget(self._call_check)
@@ -557,7 +559,7 @@ class SettingsDialog(QDialog):
         self._speak_check.toggled.connect(lambda on: user_prefs.set_value("speak_replies", on))
         root.addWidget(self._speak_check)
 
-        self._transitions_check = QCheckBox("Smooth mode transitions (slow colour change, Ultron glitch)")
+        self._transitions_check = WrapCheckBox("Smooth mode transitions (slow colour change, Ultron glitch)")
         self._transitions_check.setChecked(user_prefs.get("mode_transitions"))
         self._transitions_check.toggled.connect(lambda on: user_prefs.set_value("mode_transitions", on))
         root.addWidget(self._transitions_check)
@@ -591,7 +593,7 @@ class SettingsDialog(QDialog):
         self._tray_check.toggled.connect(self._on_tray_toggled)
         root.addWidget(self._tray_check)
 
-        self._start_tray_check = QCheckBox("Start hidden in the tray (needs the option above)")
+        self._start_tray_check = WrapCheckBox("Start hidden in the tray (needs the option above)")
         self._start_tray_check.setChecked(user_prefs.get("start_in_tray"))
         self._start_tray_check.toggled.connect(lambda on: user_prefs.set_value("start_in_tray", on))
         root.addWidget(self._start_tray_check)
@@ -606,7 +608,7 @@ class SettingsDialog(QDialog):
         self._hover_check.toggled.connect(self._on_hover_sound)
         root.addWidget(self._hover_check)
 
-        self._offline_check = QCheckBox("Handle simple commands without the AI (faster, works offline)")
+        self._offline_check = WrapCheckBox("Handle simple commands without the AI (faster, works offline)")
         self._offline_check.setChecked(user_prefs.get("offline_first"))
         self._offline_check.toggled.connect(lambda on: user_prefs.set_value("offline_first", on))
         root.addWidget(self._offline_check)
@@ -784,7 +786,7 @@ class SettingsDialog(QDialog):
         about_row.addWidget(self._update_btn)
         about_row.addWidget(diag_btn)
         root.addLayout(about_row)
-        self._auto_update_check = QCheckBox("Tell me when an update is available (checked when EV opens)")
+        self._auto_update_check = WrapCheckBox("Tell me when an update is available (checked when EV opens)")
         self._auto_update_check.setChecked(user_prefs.get("auto_check_updates"))
         self._auto_update_check.toggled.connect(lambda on: user_prefs.set_value("auto_check_updates", on))
         root.addWidget(self._auto_update_check)

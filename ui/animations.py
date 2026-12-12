@@ -68,6 +68,7 @@ class AICoreWidget(QWidget):
         self._tint = None          # (ring1, ring2) hex colours for Game / Karen mode
         self._face = None          # the picture of the current mode (Tars, Gideon, glasses...)
         self._face_key = None
+        self._ring_t = 0.0         # clock of the EV logo rings (runs faster while EV is busy)
 
         self._timer = QTimer(self)
         self._timer.timeout.connect(self._tick)
@@ -316,6 +317,7 @@ class AICoreWidget(QWidget):
     def _tick(self) -> None:
         self._angle = (self._angle + self._speed_for_state() * getattr(self, "_boost", 1.0)) % 360
         self._pulse_phase = (self._pulse_phase + 0.02) % 1.0
+        self._ring_t += 0.03 * (self._speed_for_state() / 0.4) * getattr(self, "_boost", 1.0)
         self.update()
 
     # -- painting ---------------------------------------------------------
@@ -331,7 +333,9 @@ class AICoreWidget(QWidget):
 
             accent, red, blue = self.palette_colors()
 
-            if self._face is not None:
+            if self._face_key == "ev" and not self._ultron and not self._jarvis:
+                self._draw_ev_rings(painter, cx, cy, radius, accent, red, blue)
+            elif self._face is not None:
                 self._draw_face(painter, cx, cy, radius, accent)
             elif self._jarvis:
                 self._draw_jarvis_reactor(painter, cx, cy, radius, accent)
@@ -565,6 +569,43 @@ class AICoreWidget(QWidget):
         # Small fast inner rings for extra depth
         draw_ring(self._angle * 1.6, 35, red, 0.3, 0.42, 2, 170)
         draw_ring(-self._angle * 1.8, -35, blue, 0.3, 0.42, 2, 170)
+
+    # colour (0 = first ring colour, 1 = second), half-width, half-height (fractions of the radius), tilt, turns per second
+    _EV_RINGS = ((0, 0.88, 0.30, 0, 0.11), (1, 0.88, 0.30, 60, -0.077), (0, 0.75, 0.22, 120, 0.059),
+                 (1, 0.75, 0.22, 30, -0.09), (0, 0.60, 0.19, 90, 0.14), (1, 0.60, 0.19, 150, 0.067))
+
+    def _draw_ev_rings(self, painter, cx, cy, radius, accent, red, blue) -> None:
+        """EV's own look in the middle: the logo as six rings that each turn on their own, around a pulsing core."""
+        t = self._ring_t
+        pulse = 0.85 + 0.15 * math.sin(t * 2.6)
+        painter.save()
+        painter.translate(cx, cy)
+        glow = QRadialGradient(QPointF(0, 0), radius * 1.05)
+        g = QColor(accent)
+        g.setAlpha(int(70 + 40 * pulse))
+        glow.setColorAt(0.0, g)
+        g.setAlpha(0)
+        glow.setColorAt(1.0, g)
+        painter.setPen(Qt.NoPen)
+        painter.setBrush(QBrush(glow))
+        painter.drawEllipse(QPointF(0, 0), radius * 1.05, radius * 1.05)
+        for which, rx, ry, tilt, turns in self._EV_RINGS:
+            colour = QColor(red if which == 0 else blue)
+            painter.save()
+            painter.rotate(tilt + 360.0 * turns * t)
+            colour.setAlpha(235)
+            painter.setPen(QPen(colour, max(2.0, radius * 0.035)))
+            painter.setBrush(Qt.NoBrush)
+            painter.drawEllipse(QPointF(0, 0), radius * rx, radius * ry)
+            painter.setPen(Qt.NoPen)
+            painter.setBrush(colour)
+            painter.drawEllipse(QPointF(radius * rx, 0), radius * 0.05, radius * 0.05)
+            painter.restore()
+        core = QColor("#eaffff")
+        painter.setPen(Qt.NoPen)
+        painter.setBrush(core)
+        painter.drawEllipse(QPointF(0, 0), radius * 0.1 * pulse, radius * 0.1 * pulse)
+        painter.restore()
 
     def _draw_core(self, painter, cx, cy, radius, accent):
         """Bright pulsing point where everything crosses."""

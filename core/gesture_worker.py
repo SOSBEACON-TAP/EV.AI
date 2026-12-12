@@ -296,7 +296,8 @@ class GestureWorker(QThread):
         except Exception:
             pass
         try:
-            cascade = cv2.CascadeClassifier(cv2.data.haarcascades + "haarcascade_frontalface_default.xml")
+            from core.face_auth import cascade_file as _cascade_file
+            cascade = cv2.CascadeClassifier(_cascade_file(cv2) or (cv2.data.haarcascades + "haarcascade_frontalface_default.xml"))
             if cascade.empty():
                 return None
 

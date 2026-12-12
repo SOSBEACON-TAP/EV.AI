@@ -32,6 +32,7 @@ from PySide6.QtWidgets import (
 from config import settings, APP_ROOT
 from core.env_file import update_env, read_value
 from core import user_prefs
+from ui.wrapcheck import WrapCheckBox
 from ui.theme import dialog_stylesheet
 
 _PROVIDERS = [
@@ -184,6 +185,7 @@ class AccountsDialog(QDialog):
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.NoFrame)
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        scroll.horizontalScrollBar().valueChanged.connect(lambda _v, _b=scroll.horizontalScrollBar(): _b.setValue(0))   # never sideways
         body = QWidget()
         scroll.setWidget(body)
         outer.addWidget(scroll, 1)
@@ -207,20 +209,8 @@ class AccountsDialog(QDialog):
         self._api_key = _secret_field(bool(settings.AI_API_KEY))
         root.addWidget(self._api_key)
 
-        note = QLabel("Backup keys (optional): if the main key hits its rate limit, EV switches to the next one automatically. "
-                      "Use keys from the same provider.")
-        note.setWordWrap(True)
-        root.addWidget(note)
-        self._backup_keys = []
-        for n in (2, 3):
-            field = _secret_field(bool(os.getenv(f"AI_API_KEY_{n}")))
-            field.setPlaceholderText(f"backup key {n} — saved, leave blank to keep it" if os.getenv(f"AI_API_KEY_{n}")
-                                     else f"backup key {n} (optional)")
-            root.addWidget(field)
-            self._backup_keys.append((n, field))
-
-        fb_note = QLabel("Backup AI (optional): if every key above is rate-limited or the request is too big for the plan, "
-                         "EV uses this other AI for a few minutes, then goes back to the main one.")
+        fb_note = QLabel("BACKUP AI (optional): if the main AI hits its rate limit or a request is too big for its plan, EV uses this other AI "
+                         "for a few minutes, then goes back to the main one.")
         fb_note.setWordWrap(True)
         root.addWidget(fb_note)
         self._fb_provider = QComboBox()
@@ -294,7 +284,7 @@ class AccountsDialog(QDialog):
         self._test_email_btn.clicked.connect(self._on_test_email)
         root.addWidget(self._test_email_btn)
 
-        self._relay_ok = QCheckBox("Use EV's shared mail service when I have not set up my own email (no password needed)")
+        self._relay_ok = WrapCheckBox("Use EV's shared mail service when I have not set up my own email (no password needed)")
         self._relay_ok.setChecked(user_prefs.get("mail_relay_ok"))
         self._relay_ok.toggled.connect(lambda on: user_prefs.set_value("mail_relay_ok", on))
         root.addWidget(self._relay_ok)
@@ -329,15 +319,18 @@ class AccountsDialog(QDialog):
         kl.addWidget(self._g_secret)
         root.addWidget(self._g_keys)
         self._g_keys.setVisible(not google_account.has_builtin_client())     # a built-in key means nothing to paste
-        g_row = QHBoxLayout()
         self._g_connect = QPushButton("SIGN IN WITH GOOGLE")
         self._g_connect.clicked.connect(self._on_google_connect)
         self._g_import = QPushButton("IMPORT CONTACTS")
         self._g_import.clicked.connect(self._on_google_import)
         self._g_off = QPushButton("DISCONNECT")
         self._g_off.clicked.connect(self._on_google_disconnect)
-        for b in (self._g_connect, self._g_import, self._g_off):
-            g_row.addWidget(b)
+        g_row = QVBoxLayout()                       # stacked, so the window never has to be wider than the screen
+        g_row.addWidget(self._g_connect)
+        g_row2 = QHBoxLayout()
+        g_row2.addWidget(self._g_import)
+        g_row2.addWidget(self._g_off)
+        g_row.addLayout(g_row2)
         root.addLayout(g_row)
         root.addWidget(_note(
             "Press SIGN IN WITH GOOGLE, choose your account on Google's own page, and allow access to your calendar, contacts "
@@ -552,9 +545,6 @@ class AccountsDialog(QDialog):
             updates["AI_FALLBACK_KEY"] = None
         elif self._fb_key.text().strip():
             updates["AI_FALLBACK_KEY"] = self._fb_key.text().strip()
-        for n, field in self._backup_keys:
-            if field.text().strip():
-                updates[f"AI_API_KEY_{n}"] = field.text().strip()
         new_email_password = self._email_password.text().strip()
         if new_email_password:
             updates["EMAIL_APP_PASSWORD"] = "".join(new_email_password.split())

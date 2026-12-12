@@ -39,6 +39,13 @@ jobs:
             @{ client_id = $env:GOOGLE_CLIENT_ID; client_secret = $env:GOOGLE_CLIENT_SECRET } | ConvertTo-Json | Out-File -Encoding utf8 google_client.json
             Write-Host "Google sign-in key included."
           } else { Write-Host "No Google key in secrets: users will paste their own." }
+      - name: Bundle the face-detection file
+        working-directory: ${{ env.APPDIR }}
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path assets/models | Out-Null
+          Invoke-WebRequest -Uri "https://raw.githubusercontent.com/opencv/opencv/4.x/data/haarcascades/haarcascade_frontalface_default.xml" -OutFile assets/models/haarcascade_frontalface_default.xml
+          if ((Get-Item assets/models/haarcascade_frontalface_default.xml).Length -lt 50000) { throw "face-detection file did not download" }
       - name: Build
         working-directory: ${{ env.APPDIR }}
         shell: pwsh

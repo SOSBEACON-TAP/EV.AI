@@ -27,6 +27,8 @@ import json
 import os
 import time
 
+from pathlib import Path
+
 from config import settings, APP_ROOT
 
 _LABEL_FILE_NAME = "labels.json"
@@ -127,22 +129,50 @@ def verify_password(password: str) -> bool:
     return hmac.compare_digest(actual, expected)
 
 
-def _detector(cv2):
-    """Builds the face detector from the cascade file bundled with the
-    project, falling back to OpenCV's own bundled copy if present (older
-    opencv-* versions that still ship it). Raises RuntimeError with a
-    clear message if neither is usable, rather than letting OpenCV's own
-    cryptic "(-215:Assertion failed) !empty()" surface to the user."""
-    if _CASCADE_PATH.exists():
-        path = str(_CASCADE_PATH)
-    else:
-        path = cv2.data.haarcascades + "haarcascade_frontalface_default.xml"
+_CASCADE_NAME = "haarcascade_frontalface_default.xml"
+_CASCADE_URL = "https://raw.githubusercontent.com/opencv/opencv/4.x/data/haarcascades/" + _CASCADE_NAME
 
-    classifier = cv2.CascadeClassifier(path)
-    if classifier.empty():
+
+def cascade_file(cv2=None) -> str:
+    """Path of the face-detection file. Looks in data/models, then the copy bundled with the app (assets/models),
+    then OpenCV's own folder, and as a last step downloads it once into data/models. Returns "" if none works."""
+    here = Path(__file__).resolve().parent.parent
+    candidates = [_CASCADE_PATH]
+    for base in (here, here / "_internal"):
+        candidates.append(base / "assets" / "models" / _CASCADE_NAME)
+    if cv2 is not None:
+        try:
+            candidates.append(Path(cv2.data.haarcascades) / _CASCADE_NAME)
+        except Exception:
+            pass
+    for c in candidates:
+        try:
+            if c.is_file() and c.stat().st_size > 50_000:
+                return str(c)
+        except OSError:
+            pass
+    try:                                                   # not shipped with this build: fetch the (small, public) file once
+        import urllib.request
+        with urllib.request.urlopen(_CASCADE_URL, timeout=25) as r:
+            data = r.read()
+        if len(data) > 50_000 and data.lstrip()[:5] == b"<?xml":
+            _CASCADE_PATH.parent.mkdir(parents=True, exist_ok=True)
+            _CASCADE_PATH.write_bytes(data)
+            return str(_CASCADE_PATH)
+    except Exception:
+        pass
+    return ""
+
+
+def _detector(cv2):
+    """Builds the face detector. Raises RuntimeError with a clear message if the detection file can't be found or loaded,
+    rather than letting OpenCV's own cryptic "(-215:Assertion failed) !empty()" surface to the user."""
+    path = cascade_file(cv2)
+    classifier = cv2.CascadeClassifier(path) if path else None
+    if classifier is None or classifier.empty():
         raise RuntimeError(
-            f"Could not load the face-detection file — expected it at {_CASCADE_PATH}. "
-            "Make sure data/models/haarcascade_frontalface_default.xml was copied into the project."
+            "Could not load the face-detection file. EV tried to download it and could not, so check your internet "
+            f"connection and try again, or copy {_CASCADE_NAME} into {_CASCADE_PATH.parent}."
         )
     return classifier
 

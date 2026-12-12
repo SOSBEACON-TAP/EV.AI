@@ -1,3 +1,17 @@
+EV AI 1.0.47
+
+FIXED
+- The parent report no longer says "Sending..." forever: the window now updates when the send finishes or fails. The same bug stopped the SYSTEM AD BLOCKER ON/OFF buttons from finishing.
+- Windows that scrolled sideways (App Usage Insights, the account manager): long check-box text now wraps, and these windows only scroll up and down.
+- Face recognition setup: "Could not load the face-detection file" is fixed. The file is bundled in the build, and EV downloads it once if it is missing.
+- EV ACTIONS no longer has empty slots; AD BLOCKER sits beside the other tools.
+- The centre of the main screen in EV mode is now six rings that each turn on their own (it was a still picture).
+- Settings: the two old "backup key" boxes are gone; use the one BACKUP AI section.
+
+NEW
+- Code in an answer is shown in its own box with a "Copy code" link.
+- The SYSTEM AD BLOCKER window now explains Spotify and has the "Mute Spotify while an ad plays" switch.
+
 EV AI 1.0.46
 
 FIXED

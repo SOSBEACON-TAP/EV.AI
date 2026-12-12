@@ -4,7 +4,7 @@ privacy controls: pause tracking, exclude apps, clear history."""
 
 from datetime import date
 
-from PySide6.QtCore import QRectF, Qt, QTimer
+from PySide6.QtCore import QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QFont, QPainter
 from PySide6.QtWidgets import (
     QCheckBox, QComboBox, QDialog, QFrame, QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPushButton,
@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
 
 from core import app_usage, user_prefs
 from ui import theme as _theme
+from ui.wrapcheck import WrapCheckBox
 from ui.theme import dialog_stylesheet
 
 
@@ -102,6 +103,8 @@ class _DayBars(QWidget):
 
 
 class InsightsDialog(QDialog):
+    _report_done = Signal(dict)             # worker thread -> window (a plain QTimer from a thread never fires)
+
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setWindowTitle("App Usage Insights")
@@ -119,6 +122,7 @@ class InsightsDialog(QDialog):
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.NoFrame)
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        scroll.horizontalScrollBar().valueChanged.connect(lambda _v, _b=scroll.horizontalScrollBar(): _b.setValue(0))   # never sideways
         content = QWidget()
         scroll.setWidget(content)
         outer.addWidget(scroll)
@@ -152,11 +156,11 @@ class InsightsDialog(QDialog):
         root.addWidget(self._week, 1)
 
         root.addWidget(self._section("PRIVACY"))
-        self._track = QCheckBox("Track which app I'm using (stored only on this computer)")
+        self._track = WrapCheckBox("Track which app I'm using (stored only on this computer)")
         self._track.setChecked(user_prefs.get("usage_tracking"))
         self._track.toggled.connect(lambda on: user_prefs.set_value("usage_tracking", on))
         root.addWidget(self._track)
-        self._web = QCheckBox("Track websites too (needs the EV Chrome extension; only the site name and time, never pages)")
+        self._web = WrapCheckBox("Track websites too (needs the EV Chrome extension; only the site name and time, never pages)")
         self._web.setChecked(user_prefs.get("web_tracking"))
         self._web.toggled.connect(lambda on: user_prefs.set_value("web_tracking", on))
         root.addWidget(self._web)
@@ -176,9 +180,10 @@ class InsightsDialog(QDialog):
         pr.addWidget(self._parent, 1)
         self._send_btn = QPushButton("SEND REPORT NOW")
         self._send_btn.clicked.connect(self._send_report)
+        self._report_done.connect(self._on_report_done)
         pr.addWidget(self._send_btn)
         root.addLayout(pr)
-        self._weekly = QCheckBox("Send the week report automatically every 7 days (EV must be running)")
+        self._weekly = WrapCheckBox("Send the week report automatically every 7 days (EV must be running)")
         self._weekly.setChecked(user_prefs.get("parent_report_weekly"))
         self._weekly.toggled.connect(lambda on: user_prefs.set_value("parent_report_weekly", on))
         root.addWidget(self._weekly)
@@ -218,19 +223,21 @@ class InsightsDialog(QDialog):
         period = self._period.currentData() or "week"
 
         def work():
-            self._report_result = parent_report.send(period)
-            QTimer.singleShot(0, done)
-
-        def done():
-            r = self._report_result
-            self._send_btn.setEnabled(True)
-            if "error" not in r:
-                self._weekly.setChecked(True)
-            self._report_note.setText(r.get("error") or ("Sent. From now on the week report goes out by itself every 7 days "
-                                                          "(untick the box to stop). " + self._last_text()))
+            try:
+                r = parent_report.send(period)
+            except Exception as e:
+                r = {"error": f"Could not send the report: {e}"}
+            self._report_done.emit(r)
 
         import threading
         threading.Thread(target=work, daemon=True).start()
+
+    def _on_report_done(self, r: dict) -> None:
+        self._send_btn.setEnabled(True)
+        if "error" not in r:
+            self._weekly.setChecked(True)
+        self._report_note.setText(r.get("error") or ("Sent. From now on the week report goes out by itself every 7 days "
+                                                      "(untick the box to stop). " + self._last_text()))
 
     @staticmethod
     def _section(text: str) -> QLabel:

@@ -8,14 +8,17 @@ from __future__ import annotations
 
 import threading
 
-from PySide6.QtCore import QTimer
+from PySide6.QtCore import Signal
 from PySide6.QtWidgets import QDialog, QHBoxLayout, QLabel, QPushButton, QVBoxLayout
 
 from core import hosts_blocker, user_prefs
 from ui.theme import dialog_stylesheet
+from ui.wrapcheck import WrapCheckBox
 
 
 class AdBlockDialog(QDialog):
+    _finished = Signal(bool, str)           # worker thread -> window (a plain QTimer from a thread never fires)
+
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setWindowTitle("System ad blocker")
@@ -49,6 +52,22 @@ class AdBlockDialog(QDialog):
         self.note = QLabel("")
         self.note.setWordWrap(True)
         lay.addWidget(self.note)
+
+        spot = QLabel("SPOTIFY")
+        spot.setObjectName("SectionTitle")
+        lay.addWidget(spot)
+        spot_info = QLabel(
+            "The system ad blocker cannot remove ads that Spotify plays inside its own audio stream, and EV AI will not "
+            "tamper with Spotify. What EV can do instead: when Spotify says an ad is playing, mute only Spotify's own "
+            "volume (never the whole computer) and bring it back when the music returns. The ad still plays, you just "
+            "do not hear it. If you muted Spotify yourself, EV leaves it alone. Takes effect after EV restarts.")
+        spot_info.setWordWrap(True)
+        lay.addWidget(spot_info)
+        self.spotify = WrapCheckBox("Mute Spotify while an ad plays")
+        self.spotify.setChecked(bool(user_prefs.get("spotify_ad_mute")))
+        self.spotify.toggled.connect(lambda on: user_prefs.set_value("spotify_ad_mute", bool(on)))
+        lay.addWidget(self.spotify)
+        self._finished.connect(self._after_set)
         self._refresh()
 
     def _refresh(self) -> None:
@@ -62,14 +81,16 @@ class AdBlockDialog(QDialog):
         self.on.setEnabled(False)
         self.off.setEnabled(False)
         self.note.setText("Waiting for Windows permission…")
-        out = {}
 
         def work():
-            out["r"] = hosts_blocker.set_enabled(on)
-            QTimer.singleShot(0, done)
-
-        def done():
-            self.note.setText(out["r"][1])
-            self._refresh()
+            try:
+                ok, msg = hosts_blocker.set_enabled(on)
+            except Exception as e:
+                ok, msg = False, f"Could not change it: {e}"
+            self._finished.emit(bool(ok), str(msg))
 
         threading.Thread(target=work, daemon=True).start()
+
+    def _after_set(self, ok: bool, msg: str) -> None:
+        self.note.setText(msg)
+        self._refresh()

@@ -14,6 +14,7 @@ No network calls except what the voice modules make to the speech API;
 everything else here is self-contained.
 """
 
+import re
 import datetime
 import time
 from pathlib import Path
@@ -26,7 +27,7 @@ from PySide6.QtCore import Qt, QTimer, Signal, QBuffer, QByteArray, QIODevice, Q
 from PySide6.QtGui import QGuiApplication, QImage
 from PySide6.QtWidgets import (
     QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QGridLayout,
-    QLabel, QFrame, QTextEdit, QLineEdit, QPushButton, QSizePolicy,
+    QLabel, QFrame, QTextEdit, QTextBrowser, QLineEdit, QPushButton, QSizePolicy,
     QButtonGroup, QFileDialog, QMenu, QApplication,
 )
 
@@ -584,6 +585,9 @@ class MainWindow(QMainWindow):
                 grid.addWidget(btn, slot // 2, slot % 2)
                 btn.setVisible(True)
                 slot += 1
+            if grid is self._tool_grid and getattr(self, "adblock_btn", None) is not None:
+                grid.removeWidget(self.adblock_btn)               # fills the next free slot so no gap is left
+                grid.addWidget(self.adblock_btn, slot // 2, slot % 2)
 
     def replay_intro(self) -> None:
         """Play the logo -> core intro animation again (Settings > Replay intro animation)."""
@@ -854,14 +858,20 @@ class MainWindow(QMainWindow):
                  ("📱 MESSAGE PHONE", lambda: self._open_compose("phone")), ("📞 CALL PHONE", self._open_call),
                  ("👥 SAVED CONTACTS", self._open_contacts), ("🗂 SPACES", self._open_spaces),
                  ("🧠 EV BRAIN", self._open_brain), ("🕒 SCHEDULED", self._open_scheduled),
-                 ("🔌 DEVICES", self._open_devices), ("🤝 FRIENDS", self._open_friends),
-                 ("🛡 AD BLOCKER", self._open_adblock)]
+                 ("🔌 DEVICES", self._open_devices), ("🤝 FRIENDS", self._open_friends)]
+        # AD BLOCKER sits right after the Tools buttons (apply_home_layout keeps it in the first free slot, no gaps)
+        self.adblock_btn = HoverButton("🛡 AD BLOCKER")
+        self.adblock_btn.setMinimumHeight(30)
+        self.adblock_btn.setStyleSheet(_COMPACT_BTN)
+        self.adblock_btn.setToolTip("Block ads and trackers on this computer (and Spotify ad muting)")
+        self.adblock_btn.clicked.connect(lambda _=False: self._open_adblock())
+        tool_grid.addWidget(self.adblock_btn, 3, 0)
         for i, (label, fn) in enumerate(extra):
             b = HoverButton(label)
             b.setMinimumHeight(30)
             b.setStyleSheet(_COMPACT_BTN)
             b.clicked.connect(lambda _=False, f=fn: f())
-            tool_grid.addWidget(b, 3 + i // 2, i % 2)
+            tool_grid.addWidget(b, 4 + i // 2, i % 2)
         mode_layout.addLayout(tool_grid)
         # EV's own feature: control this computer from the phone
         computer_btn = HoverButton("💻  COMPUTER  (phone control)")
@@ -987,9 +997,11 @@ class MainWindow(QMainWindow):
         convo_title.setObjectName("SectionTitle")
         convo_layout.addWidget(convo_title)
 
-        self.conversation_view = QTextEdit()
+        self.conversation_view = QTextBrowser()          # a QTextEdit that can also click links (the Copy code links)
         self.conversation_view.setObjectName("ConversationPanel")
         self.conversation_view.setReadOnly(True)
+        self.conversation_view.setOpenLinks(False)
+        self.conversation_view.anchorClicked.connect(self._on_conversation_link)
         convo_layout.addWidget(self.conversation_view)
 
         input_row = QHBoxLayout()
@@ -3263,8 +3275,43 @@ class MainWindow(QMainWindow):
         for widget in self._busy_disable_widgets:
             widget.setEnabled(not busy)
 
+    _CODE_FENCE = re.compile(r"```[ \t]*([A-Za-z0-9_+#.-]*)[ \t]*\r?\n(.*?)```", re.DOTALL)
+
+    def _with_code_blocks(self, text: str) -> str:
+        """Code in an answer (between ``` marks) is shown in its own box with a "Copy code" link under it."""
+        if "```" not in text:
+            return text
+        if not hasattr(self, "_code_blocks"):
+            self._code_blocks = []
+
+        def box(m):
+            code = m.group(2).rstrip("\n")
+            self._code_blocks.append(code)
+            n = len(self._code_blocks) - 1
+            lang = (m.group(1) or "code").upper()
+            shown = code.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+            return (f'<table width="100%" cellspacing="0" cellpadding="6" style="background:#0b1220;border:1px solid #2a3a5a;">'
+                    f'<tr><td><span style="color:#7f93b8;font-size:11px;">{lang}</span> &nbsp; '
+                    f'<a href="evcopy:{n}" style="color:#4cc9f0;">Copy code</a><pre style="margin:4px 0 0 0;color:#dbe7ff;">{shown}</pre></td></tr></table>')
+
+        return self._CODE_FENCE.sub(box, text)
+
+    def _on_conversation_link(self, url) -> None:
+        if url.scheme() == "evcopy":
+            try:
+                code = self._code_blocks[int(url.path() or url.toString().split(":", 1)[1])]
+            except (AttributeError, ValueError, IndexError):
+                return
+            QApplication.clipboard().setText(code)
+            from PySide6.QtGui import QCursor
+            from PySide6.QtWidgets import QToolTip
+            QToolTip.showText(QCursor.pos(), "Code copied", self.conversation_view)
+        else:
+            from PySide6.QtGui import QDesktopServices
+            QDesktopServices.openUrl(url)
+
     def _append_conversation(self, speaker: str, text: str):
-        self.conversation_view.append(f"<b>{speaker}:</b> {text}")
+        self.conversation_view.append(f"<b>{speaker}:</b> {self._with_code_blocks(text)}")
 
     def _refresh_metrics(self):
         if not hasattr(self, "_metrics_panel"):
