@@ -1,3 +1,12 @@
+EV AI 1.0.48
+
+NEW
+- PHOTO SORTER (EV ACTIONS). Opens a page in Chrome (or Edge) that sorts a folder of photos and videos: pick a folder, press Space and the pictures fly from a round pile into their cards (Screenshots, Night & moody, Golden hour, Sky & sea, Portraits, Everyday, video lengths, Duplicates, Docs & other). Then it asks "Organise N files?": Move or Copy. Duplicates are matched by SHA-256 and get their own folder. Nothing is deleted or overwritten, only files directly in the folder are touched, and there is an Undo. Demo button shows it with sample pictures. Try it on a test folder first. Ask EV "sort my photos" to open it by voice.
+- Chrome extension 1.13.0: YouTube video ads are skipped (skip button clicked, ad muted and jumped to the end, banners hidden), cookie pop-ups are hidden (switch in the popup), group tabs by site / ungroup / sort A to Z / copy all tab links, text bigger and smaller (also by voice: "group my tabs", "zoom in"). Reload the extension in chrome://extensions after updating: it asks for the new "tab groups" permission.
+
+FIXED
+- "Mute Spotify while an ad plays" in the SYSTEM AD BLOCKER window now starts and stops right away. It used to start only the next time EV was opened.
+
 EV AI 1.0.47
 
 FIXED

@@ -169,6 +169,12 @@ async function run(cmd) {
       }
       return drop.length && chrome.tabs.remove(drop);
     }
+    case "group_tabs": return groupTabs();
+    case "ungroup_tabs": return ungroupTabs();
+    case "sort_tabs": return sortTabs();
+    case "zoom_in":
+    case "zoom_out":
+    case "zoom_reset": return tab && zoomTab(tab, cmd.action);
     case "reader_view": return tab && /^https?:/.test(tab.url || "") && injectFile(tab.id, "reader.js");
     case "check_page": return openBarWith(tab, { show: await checkPage(tab) });
     case "freeze_tabs": return freezeTabs(true);
@@ -474,3 +480,52 @@ chrome.runtime.onStartup.addListener(loop);
 chrome.runtime.onInstalled.addListener(loop);
 chrome.storage.onChanged.addListener((c) => { if (c.token) loop(); });
 loop();
+
+
+// ---- 1.13.0: tab groups, sorting and zoom (Tab tools in the popup, and "group my tabs" by voice)
+const _siteOf = (u) => { try { return new URL(u).hostname.replace(/^(www|m)\./, ""); } catch (e) { return ""; } };
+async function groupTabs() {
+  const tabs = (await chrome.tabs.query({ currentWindow: true })).filter((t) => /^https?:/.test(t.url || "") && !t.pinned);
+  const by = {};
+  for (const t of tabs) (by[_siteOf(t.url)] = by[_siteOf(t.url)] || []).push(t.id);
+  const colors = ["blue", "red", "yellow", "green", "pink", "purple", "cyan", "orange", "grey"];
+  let groups = 0, n = 0;
+  for (const [site, ids] of Object.entries(by)) {
+    if (ids.length < 2) continue;
+    const g = await chrome.tabs.group({ tabIds: ids });
+    await chrome.tabGroups.update(g, { title: site.replace(/\.[a-z.]+$/, ""), color: colors[groups % colors.length] });
+    groups++; n += ids.length;
+  }
+  return { ok: true, n, groups };
+}
+async function ungroupTabs() {
+  const tabs = await chrome.tabs.query({ currentWindow: true });
+  const ids = tabs.filter((t) => t.groupId !== -1).map((t) => t.id);
+  if (ids.length) await chrome.tabs.ungroup(ids);
+  return { ok: true, n: ids.length };
+}
+async function sortTabs() {
+  const tabs = (await chrome.tabs.query({ currentWindow: true })).filter((t) => !t.pinned);
+  const sorted = tabs.slice().sort((a, b) => _siteOf(a.url).localeCompare(_siteOf(b.url)) || (a.title || "").localeCompare(b.title || ""));
+  const first = tabs.length ? Math.min(...tabs.map((t) => t.index)) : 0;
+  for (let i = 0; i < sorted.length; i++) { try { await chrome.tabs.move(sorted[i].id, { index: first + i }); } catch (e) {} }
+  return { ok: true, n: sorted.length };
+}
+async function zoomTab(tab, how) {
+  const z = await chrome.tabs.getZoom(tab.id);
+  const next = how === "zoom_reset" ? 1 : Math.max(0.25, Math.min(5, +(z + (how === "zoom_in" ? 0.1 : -0.1)).toFixed(2)));
+  await chrome.tabs.setZoom(tab.id, next);
+  return { ok: true, zoom: next };
+}
+chrome.runtime.onMessage.addListener((m, _s, send) => {
+  if (!m || m.type !== "tabcmd") return;
+  const f = { group_tabs: groupTabs, ungroup_tabs: ungroupTabs, sort_tabs: sortTabs }[m.action];
+  (async () => {
+    try {
+      if (f) return send(await f());
+      const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+      send(tab ? await zoomTab(tab, m.action) : { ok: false });
+    } catch (e) { send({ ok: false, error: String(e) }); }
+  })();
+  return true;
+});

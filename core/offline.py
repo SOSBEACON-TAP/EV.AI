@@ -149,6 +149,12 @@ class OfflineAssistant:
             (r"(freeze|save|park) (all )?(my |the )?(tabs|window)", {"action": "freeze_tabs"}, "Tabs saved. Restore them from the EV icon."),
             (r"(restore|bring back|reopen) (my )?(frozen|saved|parked) tabs", {"action": "restore_tabs"}, "Restoring your tabs."),
             (r"(read|save)( this| the page)? (it )?later", {"action": "read_later"}, "Saved to read later."),
+            (r"(group|organi[sz]e) (all )?(my |the )?tabs( by (site|website))?", {"action": "group_tabs"}, "Grouping your tabs by site."),
+            (r"ungroup (all )?(my |the )?tabs", {"action": "ungroup_tabs"}, "Tabs ungrouped."),
+            (r"sort (all )?(my |the )?tabs( by (site|name))?", {"action": "sort_tabs"}, "Tabs sorted."),
+            (r"(zoom in|make (the )?(text|page) (bigger|larger))", {"action": "zoom_in"}, "Bigger."),
+            (r"(zoom out|make (the )?(text|page) smaller)", {"action": "zoom_out"}, "Smaller."),
+            (r"(reset|normal) zoom", {"action": "zoom_reset"}, "Zoom reset."),
             (r"(reload|refresh)( this| the)?( page)?", {"action": "reload"}, "Reloading."),
         )
         for pattern, cmd, reply in sends:

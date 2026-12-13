@@ -51,6 +51,7 @@ from tools import whatsapp as whatsapp_tools
 from tools import input_control as input_tools
 from tools import web_browser as web_browser_tools
 from tools import screen as screen_tools
+from tools import photo_sorter as photo_sorter_tools
 from tools import macros as macro_tools
 
 
@@ -569,6 +570,12 @@ class ToolRouter:
             parameters={"query": {"type": "string", "description": "What to search for."}},
             required=["query"],
             func=browser_tools.search_web,
+        ))
+        self.register(Tool(
+            name="open_photo_sorter",
+            description="Open the Photo Sorter, which sorts a folder of photos and videos into Screenshots, Night, Golden hour, Sky and sea, Portraits, Everyday, video lengths, duplicates and docs, with an animation. Use for 'sort my photos', 'organise this folder', 'find duplicate photos'.",
+            parameters={},
+            func=photo_sorter_tools.open_photo_sorter,
         ))
         self.register(Tool(
             name="open_youtube",

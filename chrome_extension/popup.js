@@ -262,3 +262,18 @@ $("dark").onclick = async () => {
   } catch (e) { $("dark").textContent = "Can't change this page"; }
 };
 darkRefresh();
+
+// ---- 1.13.0: cookie pop-ups, tab grouping / sorting / copying, text size
+chrome.storage.local.get("cookiesOn").then((r) => { $("cookSw").checked = r.cookiesOn !== false; });
+$("cookSw").onchange = () => chrome.storage.local.set({ cookiesOn: $("cookSw").checked });
+const tabNote = (t) => { $("tabNote").textContent = t; };
+$("group").onclick = async () => { const r = await chrome.runtime.sendMessage({ type: "tabcmd", action: "group_tabs" }); tabNote(r && r.ok ? "Grouped " + r.n + " tabs into " + r.groups + " group(s)" : "Could not group tabs"); };
+$("ungroup").onclick = async () => { await chrome.runtime.sendMessage({ type: "tabcmd", action: "ungroup_tabs" }); tabNote("Tabs ungrouped"); };
+$("sortTabs").onclick = async () => { const r = await chrome.runtime.sendMessage({ type: "tabcmd", action: "sort_tabs" }); tabNote(r && r.ok ? "Sorted " + r.n + " tabs by site" : "Could not sort tabs"); };
+$("zoomIn").onclick = () => chrome.runtime.sendMessage({ type: "tabcmd", action: "zoom_in" });
+$("zoomOut").onclick = () => chrome.runtime.sendMessage({ type: "tabcmd", action: "zoom_out" });
+$("copyTabs").onclick = async () => {
+  const tabs = (await chrome.tabs.query({ currentWindow: true })).filter((t) => /^https?:/.test(t.url || ""));
+  try { await navigator.clipboard.writeText(tabs.map((t) => (t.title || t.url) + "\n" + t.url).join("\n\n")); tabNote("Copied " + tabs.length + " links"); }
+  catch (e) { tabNote("Could not copy"); }
+};

@@ -858,7 +858,8 @@ class MainWindow(QMainWindow):
                  ("📱 MESSAGE PHONE", lambda: self._open_compose("phone")), ("📞 CALL PHONE", self._open_call),
                  ("👥 SAVED CONTACTS", self._open_contacts), ("🗂 SPACES", self._open_spaces),
                  ("🧠 EV BRAIN", self._open_brain), ("🕒 SCHEDULED", self._open_scheduled),
-                 ("🔌 DEVICES", self._open_devices), ("🤝 FRIENDS", self._open_friends)]
+                 ("🔌 DEVICES", self._open_devices), ("🤝 FRIENDS", self._open_friends),
+                 ("🗃 PHOTO SORTER", self._open_photo_sorter)]
         # AD BLOCKER sits right after the Tools buttons (apply_home_layout keeps it in the first free slot, no gaps)
         self.adblock_btn = HoverButton("🛡 AD BLOCKER")
         self.adblock_btn.setMinimumHeight(30)
@@ -1283,6 +1284,18 @@ class MainWindow(QMainWindow):
             traceback.print_exc()
             from PySide6.QtWidgets import QMessageBox
             QMessageBox.warning(self, "Ad blocker", f"Couldn't open the ad blocker:\n{e}")
+
+    def _open_photo_sorter(self) -> None:
+        """EV ACTIONS > PHOTO SORTER: opens the sorting page in Chrome (or Edge)."""
+        try:
+            from tools import photo_sorter
+            r = photo_sorter.open_photo_sorter()
+            if r.get("status") != "opened":
+                raise RuntimeError(r.get("error", "could not open"))
+            self._append_conversation("EV", "(Photo Sorter opened. Choose a folder, press Space to sort. Try it on a test folder first.)")
+        except Exception as e:
+            from PySide6.QtWidgets import QMessageBox
+            QMessageBox.warning(self, "Photo Sorter", f"Couldn't open the Photo Sorter:\n{e}")
 
     def _open_friends(self) -> None:
         from ui.friends_dialog import FriendsDialog

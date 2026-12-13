@@ -51,7 +51,8 @@
     <div class="sw"><span>Pause EV control of this browser<br><small>Ctrl+Shift+Space opens the EV bar</small></span><span><input type="checkbox" id="pauseSw"><label for="pauseSw"></label></span></div>
     <div class="sw" style="margin-top:10px"><span>"Ask EV" button on selected text<br><small>Off until you turn it on</small></span><span><input type="checkbox" id="pillSw"><label for="pillSw"></label></span></div>
     <div class="sw" style="margin-top:10px"><span>Count time on websites<br><small>Shown in EV's Insights. Stays on this computer</small></span><span><input type="checkbox" id="sitesSw" checked><label for="sitesSw"></label></span></div>
-    <div class="sw" style="margin-top:10px"><span>Block ads and trackers<br><small id="adNote">Hides ads on websites in Chrome</small></span><span><input type="checkbox" id="adsSw" checked><label for="adsSw"></label></span></div>
+    <div class="sw" style="margin-top:10px"><span>Hide cookie pop-ups<br><small>Hides consent banners; nothing is accepted for you</small></span><span><input type="checkbox" id="cookSw" checked><label for="cookSw"></label></span></div>
+    <div class="sw" style="margin-top:10px"><span>Block ads and trackers<br><small id="adNote">Hides ads in websites, and skips YouTube video ads</small></span><span><input type="checkbox" id="adsSw" checked><label for="adsSw"></label></span></div>
     <button id="adSite" class="ghost">Allow ads on this site</button>
     <button id="pause" hidden></button>
   </div>
@@ -73,7 +74,10 @@
 <section id="p_tabs" class="pane" hidden>
   <div class="card"><h2>TAB TOOLS</h2>
     <div class="grid"><button id="mute">Mute noisy tabs</button><button id="dupes">Close duplicates</button>
-    <button id="later">Read later</button><button id="freeze">Freeze this window</button></div>
+    <button id="later">Read later</button><button id="freeze">Freeze this window</button>
+    <button id="group">Group tabs by site</button><button id="ungroup">Ungroup tabs</button>
+    <button id="sortTabs">Sort tabs A to Z</button><button id="copyTabs">Copy all tab links</button>
+    <button id="zoomOut">Text smaller</button><button id="zoomIn">Text bigger</button></div>
     <small id="tabNote"></small></div>
   <div class="card"><h2>FROZEN WINDOWS</h2><div id="frozen"></div></div>
   <div class="card"><h2>READ LATER</h2><div id="laterList"></div></div>

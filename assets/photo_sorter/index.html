@@ -1,0 +1,519 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Photo Sorter</title>
+<style>
+:root{
+  --bg:#ece8df; --win:#fbfaf6; --ink:#1f1c17; --mute:#7b756a; --line:#e4dfd3; --card:#ffffff;
+  --accent:#2f6fed; --shadow:0 1px 2px rgba(40,32,16,.06),0 8px 24px rgba(40,32,16,.07);
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:14px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;display:flex;padding:20px}
+#win{position:relative;flex:1;min-width:0;display:flex;flex-direction:column;background:var(--win);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);overflow:hidden}
+header{display:flex;align-items:center;gap:14px;padding:14px 20px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.dots{display:flex;gap:7px}.dots i{width:11px;height:11px;border-radius:50%;background:#e4dfd3;display:block}
+h1{margin:0;font-size:19px;font-weight:500;flex:1;min-width:240px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+h1 em{font-family:Georgia,"Iowan Old Style","Times New Roman",serif;font-style:italic;font-weight:400}
+.tools{display:flex;gap:8px;flex-wrap:wrap}
+button{font:inherit;border:1px solid var(--line);background:#fff;color:var(--ink);padding:7px 14px;border-radius:9px;cursor:pointer}
+button:hover:not(:disabled){border-color:#c9c2b2}
+button:disabled{opacity:.45;cursor:default}
+button.pri{background:var(--accent);border-color:var(--accent);color:#fff}
+button.pri:hover:not(:disabled){filter:brightness(1.08);border-color:var(--accent)}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:var(--line);border-bottom:1px solid var(--line)}
+.stat{background:var(--win);padding:12px 20px}
+.stat b{display:block;font-size:26px;font-weight:600;font-variant-numeric:tabular-nums;letter-spacing:-.5px}
+.stat span{color:var(--mute);font-size:12px;text-transform:uppercase;letter-spacing:.08em}
+main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(170px,235px) 1fr minmax(170px,235px);gap:18px;padding:18px 20px}
+.col{display:flex;flex-direction:column;gap:8px;min-height:0;overflow:auto}
+.col h2{margin:6px 2px 0;font-size:11px;font-weight:600;color:var(--mute);text-transform:uppercase;letter-spacing:.1em}
+.col h2:first-child{margin-top:0}
+.card{flex:1;min-height:52px;background:var(--card);border:1px solid var(--line);border-radius:11px;padding:8px 12px;display:flex;align-items:center;gap:10px}
+.card i{width:10px;height:10px;border-radius:50%;flex:none}
+.card .nm{flex:1;min-width:0;font-weight:500;line-height:1.2}
+.card .nm small{display:block;color:var(--mute);font-weight:400;font-size:11px}
+.card .n{font-size:22px;font-weight:600;font-variant-numeric:tabular-nums}
+.card.hit{animation:hit .35s ease-out}
+@keyframes hit{0%{transform:scale(1);box-shadow:0 0 0 0 rgba(47,111,237,.45)}40%{transform:scale(1.035);box-shadow:0 0 0 6px rgba(47,111,237,.12)}100%{transform:scale(1);box-shadow:0 0 0 0 rgba(47,111,237,0)}}
+#pile{position:relative;min-height:300px;border-radius:14px;background:radial-gradient(closest-side ellipse at 50% 50%,#fff 0,#f6f3ec 88%,transparent 89%)}
+#empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;color:var(--mute);padding:20px}
+#fly{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.pol{position:absolute;left:0;top:0;background:#fff;padding:3px 3px 8px;border-radius:2px;box-shadow:0 1px 4px rgba(0,0,0,.28);will-change:transform}
+.pol img{display:block;width:100%;height:100%;object-fit:cover}
+footer{padding:9px 20px;border-top:1px solid var(--line);color:var(--mute);font-size:12.5px;display:flex;gap:16px;justify-content:space-between;flex-wrap:wrap}
+#bar{height:3px;background:var(--line)}#bar div{height:100%;width:0;background:var(--accent);transition:width .15s}
+#modal{position:absolute;inset:0;background:rgba(251,250,246,.78);display:none;align-items:center;justify-content:center;z-index:5000;padding:20px}
+#modal.on{display:flex}
+#box{background:#fff;border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);padding:24px;max-width:440px;width:100%}
+#box h3{margin:0 0 8px;font-size:20px;font-weight:600}
+#box p{margin:0 0 16px;color:var(--mute)}
+#box .row{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+@media (max-width:760px){main{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,1fr)}}
+</style>
+</head>
+<body>
+<div id="win">
+  <header>
+    <div class="dots"><i></i><i></i><i></i></div>
+    <h1 id="title">Sorting my <em id="fname">…</em> folder</h1>
+    <div class="tools">
+      <button id="bChoose">Choose folder</button>
+      <button id="bDemo">Demo</button>
+      <button id="bReplay" disabled>Replay <small>(R)</small></button>
+      <button id="bSort" class="pri" disabled>Sort <small>(Space)</small></button>
+      <button id="bUndo" disabled>Undo</button>
+    </div>
+  </header>
+  <div id="bar"><div></div></div>
+  <section class="stats">
+    <div class="stat"><b id="sTotal">0</b><span>Total files</span></div>
+    <div class="stat"><b id="sPhotos">0</b><span>Photos</span></div>
+    <div class="stat"><b id="sVideos">0</b><span>Videos</span></div>
+    <div class="stat"><b id="sDupes">0</b><span>Duplicates</span></div>
+  </section>
+  <main>
+    <div class="col" id="colL"><h2>Photos</h2></div>
+    <div id="pile"><div id="empty">Choose a folder to sort, or press Demo to see how it works.<br><br>Try it on a test folder first, not your real photos.</div></div>
+    <div class="col" id="colR"><h2>Videos</h2></div>
+  </main>
+  <footer><span id="msg">Ready.</span><span>Only files directly inside the folder are touched. Nothing is deleted or overwritten.</span></footer>
+  <div id="fly"></div>
+  <div id="modal"><div id="box"></div></div>
+</div>
+
+<script>
+"use strict";
+/* ------------------------------------------------------------------ categories */
+const CATS = {
+  shot:    {group:"photo", name:"Screenshots",    sub:"flat colours, UI shapes", color:"#6b7cff", folder:"Screenshots"},
+  night:   {group:"photo", name:"Night & moody",  sub:"dark frames",             color:"#3a3f6b", folder:"Night & moody"},
+  golden:  {group:"photo", name:"Golden hour",    sub:"warm light",              color:"#f0a030", folder:"Golden hour"},
+  sky:     {group:"photo", name:"Sky & sea",      sub:"blue and open",           color:"#33a6e0", folder:"Sky & sea"},
+  portrait:{group:"photo", name:"Portraits",      sub:"upright, skin tones",     color:"#e0788a", folder:"Portraits"},
+  everyday:{group:"photo", name:"Everyday",       sub:"everything else",         color:"#8aa07a", folder:"Everyday"},
+  quick:   {group:"video", name:"Quick clips",    sub:"under 10 s",              color:"#9b6bd6", folder:"Quick clips"},
+  broll:   {group:"video", name:"B-roll",         sub:"10 to 60 s",              color:"#7c52b8", folder:"B-roll"},
+  long:    {group:"video", name:"Long takes",     sub:"over 60 s",               color:"#5a3a96", folder:"Long takes"},
+  dupes:   {group:"clean", name:"Duplicates",     sub:"identical (SHA-256)",     color:"#d9583b", folder:"Duplicates"},
+  docs:    {group:"clean", name:"Docs & other",   sub:"not a photo or video",    color:"#9a9486", folder:"Docs & other"}
+};
+const PHOTO_EXT = /\.(jpe?g|png|gif|webp|bmp|avif|heic|heif|tiff?)$/i;
+const VIDEO_EXT = /\.(mp4|mov|m4v|webm|mkv|avi|3gp|mts|wmv)$/i;
+const $ = id => document.getElementById(id);
+const cardEls = {}, numEls = {};
+
+(function buildCards(){
+  const L = $("colL"), R = $("colR");
+  let lastGroup = "";
+  for (const [id, c] of Object.entries(CATS)) {
+    const host = c.group === "photo" ? L : R;
+    if (c.group === "clean" && lastGroup !== "clean") { const h = document.createElement("h2"); h.textContent = "Cleanup"; R.appendChild(h); }
+    lastGroup = c.group;
+    const d = document.createElement("div"); d.className = "card";
+    d.innerHTML = '<i style="background:' + c.color + '"></i><div class="nm">' + c.name.replace(/&/g, "&amp;") + '<small>' + c.sub + '</small></div><div class="n">0</div>';
+    host.appendChild(d); cardEls[id] = d; numEls[id] = d.querySelector(".n");
+  }
+})();
+
+/* ------------------------------------------------------------------ state */
+let items = [];          // {name,size,type,cat,origCat,thumb,handle?,w,h,dur?}
+let rootHandle = null;   // real folder (null for demo / nothing)
+let isDemo = false, organised = false, busy = false, undoLog = null;
+let counts = {};         // live (animated) counters
+const setMsg = t => { $("msg").textContent = t; };
+const setBar = f => { $("bar").firstElementChild.style.width = Math.round(f * 100) + "%"; };
+const setFolder = n => { $("fname").textContent = n; document.title = "Sorting my " + n + " folder"; };
+
+function finalCounts(){
+  const c = {}; for (const k in CATS) c[k] = 0;
+  for (const it of items) c[it.cat]++;
+  return c;
+}
+function paint(c){
+  for (const k in CATS) numEls[k].textContent = c[k];
+  let ph = 0, vi = 0;
+  for (const k in CATS) { if (CATS[k].group === "photo") ph += c[k]; if (CATS[k].group === "video") vi += c[k]; }
+  $("sPhotos").textContent = ph; $("sVideos").textContent = vi; $("sDupes").textContent = c.dupes;
+}
+function paintAll(){ counts = finalCounts(); paint(counts); $("sTotal").textContent = items.length; }
+function syncButtons(){
+  $("bSort").disabled = $("bReplay").disabled = !items.length || busy || anim.running;
+  $("bChoose").disabled = $("bDemo").disabled = busy || anim.running;
+  $("bUndo").disabled = !undoLog || busy || anim.running;
+}
+
+/* ------------------------------------------------------------------ analysing a picture */
+const AN = 48;
+function features(img, meta){
+  const c = document.createElement("canvas"); c.width = c.height = AN;
+  const x = c.getContext("2d", {willReadFrequently:true});
+  x.drawImage(img, 0, 0, AN, AN);
+  const d = x.getImageData(0, 0, AN, AN).data;
+  const n = AN * AN; let lum = 0, warm = 0, blue = 0, blueTop = 0, skin = 0, skinN = 0, edge = 0;
+  const seen = new Set(); let prev = null;
+  for (let i = 0; i < n; i++) {
+    const r = d[i*4], g = d[i*4+1], b = d[i*4+2], px = i % AN, py = (i / AN) | 0;
+    const l = (0.299*r + 0.587*g + 0.114*b) / 255; lum += l;
+    const mx = Math.max(r,g,b), mn = Math.min(r,g,b), sat = mx ? (mx-mn)/mx : 0;
+    seen.add(((r>>4)<<8) | ((g>>4)<<4) | (b>>4));
+    if (r > 150 && r >= g && g > b && sat > 0.33 && (r-b) > 70) warm++;
+    const isBlue = b > r + 18 && b >= g - 12 && sat > 0.12;
+    if (isBlue) { blue++; if (py < AN/3) blueTop++; }
+    if (px > AN*0.25 && px < AN*0.75 && py > AN*0.15 && py < AN*0.8) {
+      skinN++;
+      if (r > 95 && g > 40 && b > 20 && r > g && r > b && (r - Math.min(g,b)) > 15 && Math.abs(r-g) > 12 && r < 250) skin++;
+    }
+    if (px > 0 && Math.abs(l - prev) > 0.22) edge++;
+    prev = l;
+  }
+  return {lum: lum/n, warm: warm/n, blue: blue/n, blueTop: blueTop/(n/3), skin: skin/skinN, colours: seen.size, edge: edge/n, aspect: meta.w / meta.h};
+}
+function classify(f, meta){
+  const nameShot = /screen ?shot|screenshot|screen_recording|snip/i.test(meta.name);
+  if (nameShot || (f.colours < 70 && f.edge > 0.04) || (/png/i.test(meta.type) && f.colours < 120 && f.edge > 0.03)) return "shot";
+  if (f.lum < 0.27) return "night";
+  if (f.aspect < 0.88 && f.skin > 0.22 && f.skin < 0.9) return "portrait";
+  if (f.warm > 0.30 && f.lum > 0.30) return "golden";
+  if (f.blue > 0.38 || f.blueTop > 0.55) return "sky";
+  return "everyday";
+}
+function thumbURL(src, w, h){
+  const c = document.createElement("canvas"), s = 128 / Math.max(w, h);
+  c.width = Math.max(8, Math.round(w * s)); c.height = Math.max(8, Math.round(h * s));
+  c.getContext("2d").drawImage(src, 0, 0, c.width, c.height);
+  return {url: c.toDataURL("image/jpeg", 0.72), w: c.width, h: c.height};
+}
+function tile(label, bg, fg){
+  const c = document.createElement("canvas"); c.width = 128; c.height = 100;
+  const x = c.getContext("2d"); x.fillStyle = bg; x.fillRect(0, 0, 128, 100);
+  x.fillStyle = fg; x.font = "600 26px system-ui,sans-serif"; x.textAlign = "center"; x.textBaseline = "middle";
+  x.fillText(label.slice(0, 5).toUpperCase(), 64, 50);
+  return {url: c.toDataURL("image/jpeg", 0.8), w: 128, h: 100};
+}
+
+/* ------------------------------------------------------------------ scanning a real folder */
+async function sha256(file){
+  const buf = await file.arrayBuffer();
+  const h = new Uint8Array(await crypto.subtle.digest("SHA-256", buf));
+  return Array.from(h, b => b.toString(16).padStart(2, "0")).join("");
+}
+function videoInfo(file){
+  return new Promise(res => {
+    const v = document.createElement("video"), url = URL.createObjectURL(file);
+    let done = false;
+    const end = r => { if (done) return; done = true; URL.revokeObjectURL(url); v.removeAttribute("src"); v.load(); res(r); };
+    v.muted = true; v.preload = "metadata"; v.playsInline = true;
+    const timer = setTimeout(() => end({dur: isFinite(v.duration) ? v.duration : 0, th: null}), 4500);
+    v.onloadedmetadata = () => { v.currentTime = Math.min(1, (v.duration || 2) / 2); };
+    v.onseeked = () => { clearTimeout(timer); let th = null; try { th = thumbURL(v, v.videoWidth || 160, v.videoHeight || 90); } catch(e){} end({dur: v.duration, th}); };
+    v.onerror = () => { clearTimeout(timer); end({dur: 0, th: null}); };
+    v.src = url;
+  });
+}
+async function scanFolder(dir){
+  const files = [];
+  for await (const [name, h] of dir.entries()) {
+    if (h.kind !== "file" || name.startsWith(".") || /^(thumbs\.db|desktop\.ini)$/i.test(name)) continue;
+    files.push({name, handle: h});
+  }
+  files.sort((a, b) => a.name.localeCompare(b.name, undefined, {numeric: true}));
+  const out = []; let done = 0;
+  const work = async f => {
+    const file = await f.handle.getFile();
+    const it = {name: f.name, size: file.size, type: file.type, handle: f.handle, cat: "docs", w: 1, h: 1};
+    if (PHOTO_EXT.test(f.name) || file.type.startsWith("image/")) {
+      try {
+        const bmp = await createImageBitmap(file, {resizeWidth: 160, resizeQuality: "low"});
+        it.w = bmp.width; it.h = bmp.height;
+        const t = thumbURL(bmp, bmp.width, bmp.height); it.thumb = t;
+        it.cat = classify(features(bmp, {w: bmp.width, h: bmp.height}), {name: f.name, type: file.type});
+        bmp.close && bmp.close();
+      } catch (e) { it.thumb = tile(f.name.split(".").pop(), "#d9d4c6", "#6d675a"); it.cat = /screenshot/i.test(f.name) ? "shot" : "everyday"; }
+    } else if (VIDEO_EXT.test(f.name) || file.type.startsWith("video/")) {
+      const vi = await videoInfo(file); it.dur = vi.dur || 0;
+      it.thumb = vi.th || tile("video", "#3d3550", "#e8e2f5");
+      it.cat = it.dur < 10 ? "quick" : it.dur <= 60 ? "broll" : "long";
+    } else { it.thumb = tile(f.name.includes(".") ? f.name.split(".").pop() : "file", "#e8e4d8", "#7b756a"); }
+    out.push(it); done++; setMsg("Looking at " + done + " of " + files.length + "…"); setBar(done / files.length * 0.9);
+  };
+  let idx = 0;
+  await Promise.all(Array.from({length: 4}, async () => { while (idx < files.length) await work(files[idx++]); }));
+  out.sort((a, b) => a.name.localeCompare(b.name, undefined, {numeric: true}));
+  // duplicates: same size first, then SHA-256 (files over 512 MB are never matched, to stay safe on memory)
+  const bySize = new Map(); for (const it of out) { (bySize.get(it.size) || bySize.set(it.size, []).get(it.size)).push(it); }
+  let hashed = 0, toHash = 0; for (const g of bySize.values()) if (g.length > 1) toHash += g.length;
+  for (const g of bySize.values()) {
+    if (g.length < 2 || g[0].size === 0 || g[0].size > 512 * 1024 * 1024) continue;
+    const seen = new Map();
+    for (const it of g) {
+      let hash; try { hash = await sha256(await it.handle.getFile()); } catch (e) { continue; }
+      hashed++; setMsg("Checking for duplicates… " + hashed + " of " + toHash); setBar(0.9 + 0.1 * hashed / Math.max(1, toHash));
+      if (seen.has(hash)) { it.origCat = it.cat; it.cat = "dupes"; it.dupOf = seen.get(hash); } else seen.set(hash, it.name);
+    }
+  }
+  return out;
+}
+
+/* ------------------------------------------------------------------ the pile + animation */
+const fly = $("fly"), pile = $("pile");
+let disp = [];            // displayed polaroids
+let geo = {cx: 0, cy: 0, R: 100, targets: {}};
+const anim = {running: false, t0: 0, span: 4600};
+
+function rng(i){ const s = Math.sin(i * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); }
+function measure(){
+  const f = fly.getBoundingClientRect(), p = pile.getBoundingClientRect();
+  geo.cx = p.left - f.left + p.width / 2; geo.cy = p.top - f.top + p.height / 2;
+  geo.R = Math.max(60, Math.min(p.width, p.height) / 2 - 36);
+  for (const k in cardEls) { const r = cardEls[k].getBoundingClientRect(); geo.targets[k] = {x: r.left - f.left + r.width * 0.15, y: r.top - f.top + r.height / 2}; }
+}
+function buildPile(){
+  fly.innerHTML = ""; disp = [];
+  $("empty").style.display = items.length ? "none" : "flex";
+  if (!items.length) return;
+  measure();
+  const MAX = 170, N = items.length, per = {};
+  for (const it of items) (per[it.cat] || (per[it.cat] = [])).push(it);
+  const chosen = [];
+  for (const k in per) {
+    const want = N <= MAX ? per[k].length : Math.max(1, Math.round(MAX * per[k].length / N));
+    const arr = per[k], take = Math.min(arr.length, want);
+    for (let j = 0; j < take; j++) chosen.push({it: arr[Math.floor(j * arr.length / take)], cat: k, w: Math.floor(arr.length / take) + (j < arr.length % take ? 1 : 0)});
+  }
+  chosen.sort((a, b) => rng(a.it.name.length * 7 + a.w + chosen.indexOf(a)) - rng(b.it.name.length * 7 + b.w + chosen.indexOf(b)));
+  const n = chosen.length, size = Math.max(34, Math.min(74, geo.R * 2.1 / Math.sqrt(n) * 1.25));
+  chosen.forEach((c, i) => {
+    const t = c.it.thumb, ar = t.w / t.h, w = ar >= 1 ? size : size * ar, h = ar >= 1 ? size / ar : size;
+    const el = document.createElement("div"); el.className = "pol";
+    el.style.width = (w + 6) + "px"; el.style.height = (h + 11) + "px";
+    el.innerHTML = '<img alt="" src="' + t.url + '">';
+    el.firstChild.style.height = h + "px";
+    fly.appendChild(el);
+    disp.push({el, cat: c.cat, weight: c.w, state: 0, k: i, th: ar, bw: w + 6, bh: h + 11, ang: i * 2.399963, rad: Math.sqrt((i + 0.5) / n), tilt: (rng(i) - 0.5) * 0.5, launch: 0, dur: 1});
+  });
+}
+function pilePos(d, t){
+  const a = d.ang + t * 0.00014, r = d.rad * geo.R, px = r * Math.cos(a), py = r * Math.sin(a);
+  return {x: geo.cx + px, y: geo.cy + py * 0.72, s: 0.86 + 0.2 * (py / geo.R + 1) / 2, rot: d.tilt + Math.sin(a) * 0.08, z: py};
+}
+function place(d, x, y, s, rot, z){
+  d.el.style.transform = "translate3d(" + (x - d.bw / 2).toFixed(1) + "px," + (y - d.bh / 2).toFixed(1) + "px,0) rotate(" + rot.toFixed(3) + "rad) scale(" + s.toFixed(3) + ")";
+  d.el.style.zIndex = Math.round(z + 1000);
+}
+const ease = t => t * t * (3 - 2 * t);
+function frame(now){
+  requestAnimationFrame(frame);
+  if (!disp.length) return;
+  const run = anim.running, el = now - anim.t0;
+  let flying = 0, landed = 0;
+  for (const d of disp) {
+    if (d.state === 2) { landed++; continue; }
+    if (d.state === 0) {
+      if (run && el >= d.launch) { const p = pilePos(d, now); d.x0 = p.x; d.y0 = p.y; d.s0 = p.s; d.r0 = p.rot; d.state = 1; }
+      else { const p = pilePos(d, now); place(d, p.x, p.y, p.s, p.rot, p.z); continue; }
+    }
+    const u = Math.min(1, (el - d.launch) / d.dur), e = ease(u), T = geo.targets[d.cat];
+    const mx = (d.x0 + T.x) / 2, my = Math.min(d.y0, T.y) - 90 - 70 * rng(d.k + 3);
+    const ix = (1 - e) * (1 - e) * d.x0 + 2 * (1 - e) * e * mx + e * e * T.x;
+    const iy = (1 - e) * (1 - e) * d.y0 + 2 * (1 - e) * e * my + e * e * T.y;
+    place(d, ix, iy, d.s0 + (0.32 - d.s0) * e, d.r0 * (1 - e) + e * 0.0, 5000);
+    d.el.style.opacity = u > 0.88 ? String(Math.max(0, (1 - u) / 0.12)) : "1";
+    flying++;
+    if (u >= 1) { d.state = 2; d.el.style.display = "none"; land(d); }
+  }
+  if (run && landed + 0 >= 0 && disp.every(d => d.state === 2)) finishAnim();
+}
+function land(d){
+  counts[d.cat] += d.weight; paint(counts);
+  const c = cardEls[d.cat]; c.classList.remove("hit"); void c.offsetWidth; c.classList.add("hit");
+}
+function startSort(){
+  if (!items.length || anim.running || busy) return;
+  closeModal(); measure();
+  disp.forEach((d, i) => { d.state = 0; d.el.style.display = ""; d.el.style.opacity = "1"; });
+  const n = disp.length, order = disp.map((d, i) => i).sort((a, b) => rng(a * 3.1 + 1) - rng(b * 3.1 + 1));
+  order.forEach((di, k) => {
+    const u = n > 1 ? k / (n - 1) : 0, d = disp[di];
+    d.launch = 300 + anim.span * Math.pow(u, 0.68);            // gaps shrink: starts slow, speeds up
+    d.dur = 1500 - 700 * u;                                    // flights also get quicker
+  });
+  counts = {}; for (const k in CATS) counts[k] = 0; paint(counts);
+  anim.t0 = performance.now(); anim.running = true; setMsg("Sorting…"); syncButtons();
+}
+function finishAnim(){
+  anim.running = false; counts = finalCounts(); paint(counts); syncButtons();
+  if (isDemo) { setMsg("That was the demo - nothing on your computer was touched. Choose a folder to sort real files."); return; }
+  if (organised) { setMsg("Replay finished. This folder is already organised."); return; }
+  setMsg("Sorted in the picture. Nothing has moved yet."); askOrganise();
+}
+function replay(){ if (!items.length || anim.running || busy) return; buildPile(); startSort(); }
+
+/* ------------------------------------------------------------------ modal */
+function closeModal(){ $("modal").classList.remove("on"); }
+function askOrganise(){
+  const real = items.filter(i => i.handle);
+  if (!real.length || !rootHandle) return;
+  $("box").innerHTML = '<h3>Organise ' + real.length + ' files?</h3><p>They will be sorted into folders inside <b>' + esc(rootHandle.name) +
+    '</b>. Move puts each file in its new folder; Copy leaves the originals where they are. Nothing is deleted or overwritten, and you can Undo.</p>' +
+    '<div class="row"><button id="mNo">Not now</button><button id="mCopy">Copy</button><button id="mMove" class="pri">Move</button></div>';
+  $("modal").classList.add("on");
+  $("mNo").onclick = closeModal; $("mCopy").onclick = () => organise("copy"); $("mMove").onclick = () => organise("move");
+  $("mMove").focus();
+}
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+
+/* ------------------------------------------------------------------ real organising (never overwrites, never deletes originals before a verified copy) */
+async function freeName(dir, name){
+  const dot = name.lastIndexOf("."), base = dot > 0 ? name.slice(0, dot) : name, ext = dot > 0 ? name.slice(dot) : "";
+  for (let i = 1; i < 10000; i++) {
+    const cand = i === 1 ? name : base + " (" + i + ")" + ext;
+    try { await dir.getFileHandle(cand); } catch (e) { if (e.name === "NotFoundError") return cand; throw e; }
+  }
+  throw new Error("no free name");
+}
+async function getSubdir(root, folder, made){
+  let name = folder;
+  for (let tries = 0; tries < 3; tries++) {
+    try { return {h: await root.getDirectoryHandle(name), name}; }
+    catch (e) {
+      if (e.name === "NotFoundError") { const h = await root.getDirectoryHandle(name, {create: true}); made.add(name); return {h, name}; }
+      if (e.name === "TypeMismatchError") { name = folder + " (sorted)"; continue; }
+      throw e;
+    }
+  }
+  throw new Error("cannot make folder " + folder);
+}
+async function copyInto(dir, name, file){
+  const h = await dir.getFileHandle(name, {create: true});
+  const w = await h.createWritable();
+  try { await file.stream().pipeTo(w); } catch (e) { try { await w.abort(); } catch (_) {} try { await dir.removeEntry(name); } catch (_) {} throw e; }
+  const back = await h.getFile();
+  if (back.size !== file.size) { try { await dir.removeEntry(name); } catch (_) {} throw new Error("size mismatch"); }
+}
+async function organise(mode){
+  closeModal(); busy = true; syncButtons();
+  const made = new Set(), dirs = {}, log = []; let ok = 0, failed = 0, i = 0;
+  const real = items.filter(x => x.handle);
+  for (const it of real) {
+    i++; setMsg((mode === "move" ? "Moving " : "Copying ") + i + " of " + real.length + "…"); setBar(i / real.length);
+    try {
+      const folder = CATS[it.cat].folder;
+      if (!dirs[folder]) dirs[folder] = await getSubdir(rootHandle, folder, made);
+      const dest = dirs[folder];
+      const file = await it.handle.getFile();
+      const name = await freeName(dest.h, it.name);
+      await copyInto(dest.h, name, file);
+      if (mode === "move") await rootHandle.removeEntry(it.name);     // only reached after a verified copy
+      log.push({orig: it.name, dir: dest.h, dirName: dest.name, name, mode}); ok++;
+    } catch (e) { failed++; console.warn("skipped", it.name, e); }
+  }
+  undoLog = {log, made, root: rootHandle, mode};
+  organised = true; busy = false; setBar(0); syncButtons();
+  setMsg("Done: " + ok + " file" + (ok === 1 ? "" : "s") + (mode === "move" ? " moved" : " copied") + (failed ? ", " + failed + " skipped (left untouched)" : "") + ". You can press Undo.");
+}
+async function undo(){
+  if (!undoLog) return; busy = true; syncButtons();
+  const {log, made, root} = undoLog; let back = 0, bad = 0, i = 0;
+  for (const r of log.slice().reverse()) {
+    i++; setMsg("Undoing " + i + " of " + log.length + "…"); setBar(i / log.length);
+    try {
+      const file = await (await r.dir.getFileHandle(r.name)).getFile();
+      if (r.mode === "move") {
+        const nm = await freeName(root, r.orig);
+        await copyInto(root, nm, file);
+        await r.dir.removeEntry(r.name);
+      } else {
+        await r.dir.removeEntry(r.name);       // the copy EV made; the original never left
+      }
+      back++;
+    } catch (e) { bad++; console.warn("undo skipped", r.name, e); }
+  }
+  for (const n of made) { try { await root.removeEntry(n); } catch (e) { /* not empty: leave it */ } }
+  undoLog = null; organised = false; busy = false; setBar(0);
+  try { items = await scanFolder(root); } catch (e) {}
+  buildPile(); paintAll(); syncButtons();
+  setMsg("Undone: " + back + " file" + (back === 1 ? "" : "s") + " put back" + (bad ? ", " + bad + " could not be (left where they are)" : "") + ".");
+}
+
+/* ------------------------------------------------------------------ choose folder + demo */
+async function chooseFolder(){
+  if (!window.showDirectoryPicker) { setMsg("This needs Chrome (or Edge) on a computer: your browser can't open folders."); return; }
+  let dir;
+  try { dir = await window.showDirectoryPicker({mode: "readwrite"}); } catch (e) { return; }
+  busy = true; syncButtons(); closeModal();
+  isDemo = false; organised = false; undoLog = null; rootHandle = dir; setFolder(dir.name);
+  setMsg("Looking inside the folder…");
+  try { items = await scanFolder(dir); } catch (e) { setMsg("Could not read that folder: " + e.message); items = []; }
+  busy = false; setBar(0); buildPile(); paintAll(); syncButtons();
+  if (!items.length) setMsg("That folder has no files directly inside it (sub-folders are left alone).");
+  else setMsg(items.length + " files found. Press Space to sort.");
+}
+function demoItems(){
+  const out = [];
+  const mk = (name, type, w, h, draw, dur) => {
+    const c = document.createElement("canvas"); c.width = w; c.height = h; const x = c.getContext("2d"); draw(x, w, h);
+    const t = thumbURL(c, w, h), it = {name, type, size: 1000 + out.length, w, h, thumb: t, dur};
+    it.cat = dur != null ? (dur < 10 ? "quick" : dur <= 60 ? "broll" : "long") : classify(features(c, {w, h}), {name, type});
+    it.truth = null; out.push(it); return it;
+  };
+  const noise = (x, w, h, n, cols) => { for (let i = 0; i < n; i++) { x.fillStyle = cols[(rng(i * 1.7) * cols.length) | 0]; x.globalAlpha = 0.5; x.beginPath(); x.arc(rng(i) * w, rng(i + 90) * h, 6 + rng(i + 4) * 30, 0, 7); x.fill(); } x.globalAlpha = 1; };
+  for (let i = 0; i < 9; i++) mk("Screenshot 2026-11-" + (10 + i) + ".png", "image/png", 390, 844, (x, w, h) => {
+    x.fillStyle = i % 2 ? "#f4f6fb" : "#ffffff"; x.fillRect(0, 0, w, h); x.fillStyle = "#2f6fed"; x.fillRect(0, 0, w, 70);
+    x.fillStyle = "#dfe4ee"; for (let r = 0; r < 9; r++) x.fillRect(24, 110 + r * 78, w - 48, 52);
+  });
+  for (let i = 0; i < 12; i++) mk("night_" + i + ".jpg", "image/jpeg", 640, 480, (x, w, h) => {
+    const g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, "#07091a"); g.addColorStop(1, "#1a1730"); x.fillStyle = g; x.fillRect(0, 0, w, h);
+    noise(x, w, h, 14, ["#3a3f8f", "#6b3a7a", "#a8742a"]); x.fillStyle = "#ffe8a8"; for (let s = 0; s < 8; s++) x.fillRect(rng(s + i) * w, rng(s + 50 + i) * h * 0.6, 3, 3);
+  });
+  for (let i = 0; i < 11; i++) mk("sunset_" + i + ".jpg", "image/jpeg", 640, 480, (x, w, h) => {
+    const g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, "#f7b24a"); g.addColorStop(0.55, "#ee7a2c"); g.addColorStop(1, "#b34a1c"); x.fillStyle = g; x.fillRect(0, 0, w, h);
+    x.fillStyle = "#ffd36b"; x.beginPath(); x.arc(w * (0.3 + 0.4 * rng(i)), h * 0.5, 50, 0, 7); x.fill(); x.fillStyle = "#6b3314"; x.fillRect(0, h * 0.8, w, h * 0.2);
+  });
+  for (let i = 0; i < 11; i++) mk("coast_" + i + ".jpg", "image/jpeg", 640, 480, (x, w, h) => {
+    const g = x.createLinearGradient(0, 0, 0, h * 0.6); g.addColorStop(0, "#2f86d8"); g.addColorStop(1, "#bfe3fa"); x.fillStyle = g; x.fillRect(0, 0, w, h);
+    x.fillStyle = "#1e6fae"; x.fillRect(0, h * 0.6, w, h * 0.4); x.fillStyle = "#fff"; x.globalAlpha = 0.8; for (let c = 0; c < 4; c++) { x.beginPath(); x.ellipse(rng(c + i) * w, 60 + c * 30, 70, 20, 0, 0, 7); x.fill(); } x.globalAlpha = 1;
+  });
+  for (let i = 0; i < 10; i++) mk("portrait_" + i + ".jpg", "image/jpeg", 480, 640, (x, w, h) => {
+    x.fillStyle = ["#7e8aa0", "#9a8f7e", "#6f8a7e"][i % 3]; x.fillRect(0, 0, w, h);
+    x.fillStyle = "#c98a63"; x.beginPath(); x.ellipse(w / 2, h * 0.42, 110, 140, 0, 0, 7); x.fill();
+    x.fillStyle = "#3a2a22"; x.beginPath(); x.ellipse(w / 2, h * 0.3, 118, 80, 0, Math.PI, 0); x.fill();
+    x.fillStyle = "#4b5a73"; x.fillRect(w * 0.15, h * 0.78, w * 0.7, h * 0.22);
+  });
+  for (let i = 0; i < 12; i++) mk("IMG_" + (4000 + i) + ".jpg", "image/jpeg", 640, 480, (x, w, h) => {
+    x.fillStyle = ["#8aa55e", "#a7a090", "#b0b5b8"][i % 3]; x.fillRect(0, 0, w, h);
+    noise(x, w, h, 26, ["#5d7f45", "#c2b48a", "#8a6f50", "#d8d3c8", "#7a8a96"]);
+  });
+  [4, 7, 8, 19, 33, 48, 75, 140].forEach((d, i) => mk("clip_" + (i + 1) + ".mp4", "video/mp4", 640, 360, (x, w, h) => {
+    x.fillStyle = ["#3b3358", "#2f4a5e", "#5a3a58"][i % 3]; x.fillRect(0, 0, w, h);
+    x.fillStyle = "rgba(255,255,255,.85)"; x.beginPath(); x.moveTo(w * 0.44, h * 0.34); x.lineTo(w * 0.64, h * 0.5); x.lineTo(w * 0.44, h * 0.66); x.fill();
+  }, d));
+  ["Invoice.pdf", "Notes.docx", "Budget.xlsx", "backup.zip", "readme.txt"].forEach(n => { const t = tile(n.split(".").pop(), "#e8e4d8", "#7b756a"); out.push({name: n, type: "", size: 5000 + out.length, w: 128, h: 100, thumb: t, cat: "docs"}); });
+  // three pairs that are byte-identical copies
+  for (const k of [2, 14, 30]) { const o = out[k]; out.push({...o, name: o.name.replace(/(\.\w+)$/, " (1)$1"), origCat: o.cat, cat: "dupes"}); }
+  return out;
+}
+function demo(){
+  if (busy || anim.running) return;
+  isDemo = true; organised = false; undoLog = null; rootHandle = null; setFolder("Demo");
+  items = demoItems(); buildPile(); paintAll(); syncButtons();
+  setMsg(items.length + " sample files. Press Space to watch them sort.");
+}
+
+/* ------------------------------------------------------------------ wiring */
+$("bChoose").onclick = chooseFolder; $("bDemo").onclick = demo; $("bSort").onclick = startSort; $("bReplay").onclick = replay; $("bUndo").onclick = undo;
+document.addEventListener("keydown", e => {
+  if ($("modal").classList.contains("on")) { if (e.key === "Escape") closeModal(); return; }
+  if (e.target && /input|textarea/i.test(e.target.tagName)) return;
+  if (e.code === "Space") { e.preventDefault(); startSort(); }
+  else if (e.key === "r" || e.key === "R") { replay(); }
+});
+window.addEventListener("resize", () => { if (items.length && !anim.running) { buildPile(); } else measure(); });
+if (!window.showDirectoryPicker) setMsg("Tip: use Chrome or Edge on a computer to sort real folders. Demo works anywhere.");
+requestAnimationFrame(frame);
+window.__sorter = {get items(){return items;}, get counts(){return counts;}, get anim(){return anim;}, finalCounts, CATS, get undoLog(){return undoLog;}};
+</script>
+</body>
+</html>
