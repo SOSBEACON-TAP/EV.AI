@@ -31,8 +31,8 @@ def _range_text(period: str) -> str:
     return f(end) if days == 1 else f"{f(start)} to {f(end)}"
 
 
-def _daily(period: str) -> list[tuple[str, str]]:
-    """Day-by-day totals for the week and month reports (so a week report shows the whole week, not one day)."""
+def _daily(period: str) -> list[dict]:
+    """What was done on each day of the week or month report: apps and websites with times, so the report shows what happened and not only how long."""
     n = {"week": 7, "month": 30}.get(period)
     if not n:
         return []
@@ -42,7 +42,10 @@ def _daily(period: str) -> list[tuple[str, str]]:
             label = datetime.fromisoformat(day).strftime("%a %d %b")
         except ValueError:
             label = day
-        out.append((label, app_usage.fmt_duration(secs)))
+        d = app_usage.day_detail(day, 4 if n <= 7 else 3, 3 if n <= 7 else 2)
+        out.append({"label": label, "total": app_usage.fmt_duration(secs),
+                    "apps": [f"{a} {app_usage.fmt_duration(t)}" for a, t in d["apps"]],
+                    "sites": [f"{h} {app_usage.fmt_duration(t)}" for h, t in d["sites"]], "active": secs > 0 or bool(d["sites"])})
     return out
 
 
@@ -54,14 +57,23 @@ def build_full(period: str = "week") -> tuple[str, str, str]:
     title = f"EV AI usage report for {label} ({when})"
     text = [title, ""]
     rows: list[tuple[str, list[str]]] = []
+    daily_html: list[dict] = []
     if "error" in s or s.get("message"):
         text.append(s.get("error") or s.get("message"))
     else:
         text.append(f"Total time on this computer: {s['total']}")
         daily = _daily(period)
         if daily:
-            text += ["", "Day by day:"] + [f"  - {d}: {t}" for d, t in daily]
-            rows.append(("Day by day", [f"{d}: {t}" for d, t in daily]))
+            text += ["", "What was done each day:"]
+            for d in daily:
+                if not d["active"]:
+                    text.append(f"  {d['label']}: nothing recorded"); continue
+                text.append(f"  {d['label']}: {d['total']}")
+                if d["apps"]:
+                    text.append("      apps: " + ", ".join(d["apps"]))
+                if d["sites"]:
+                    text.append("      websites: " + ", ".join(d["sites"]))
+            daily_html = daily
         top = s.get("top_apps") or s.get("apps") or []
         if top:
             items = [f"{a.get('app', a.get('name', ''))}: {a.get('time', '')}" for a in top[:8]]
@@ -82,6 +94,15 @@ def build_full(period: str = "week") -> tuple[str, str, str]:
         h.append(f"<p>{e(s.get('error') or s.get('message'))}</p>")
     else:
         h.append(f'<p style="font-size:18px;margin:0 0 12px"><b>Total time on this computer: {e(str(s["total"]))}</b></p>')
+        if daily_html:
+            h.append('<h3 style="margin:14px 0 4px;font-size:14px">What was done each day</h3>')
+            for d in daily_html:
+                if not d["active"]:
+                    h.append(f'<p style="margin:6px 0;color:#889"><b>{e(d["label"])}</b>: nothing recorded</p>'); continue
+                h.append(f'<p style="margin:8px 0 0"><b>{e(d["label"])}</b>: {e(d["total"])}</p>'
+                         '<ul style="margin:2px 0 0;padding-left:18px">'
+                         + (f'<li>Apps: {e(", ".join(d["apps"]))}</li>' if d["apps"] else "")
+                         + (f'<li>Websites: {e(", ".join(d["sites"]))}</li>' if d["sites"] else "") + "</ul>")
         for head, items in rows:
             h.append(f'<h3 style="margin:14px 0 4px;font-size:14px">{e(head)}</h3><ul style="margin:0;padding-left:18px">'
                      + "".join(f"<li>{e(x)}</li>" for x in items) + "</ul>")

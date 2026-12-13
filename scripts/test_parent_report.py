@@ -19,7 +19,11 @@ mailer.send_email = lambda to, s, b, confirmed=False: sent.append((to, s, confir
 store["parent_email"] = "mom@example.com"
 assert pr.send("week") == {"status": "sent"} and len(sent) == 1 and sent[0][0] == "mom@example.com" and sent[0][1].startswith("EV AI usage report: the last 7 days (") and sent[0][2] is True
 sub7, body7, html7 = pr.build_full("week")
-assert "Day by day:" in body7 and body7.count("\n  - ") >= 7 and "<li>" in html7 and "Day by day" in html7       # the week report lists every day
+assert "What was done each day:" in body7 and "What was done each day" in html7                                   # the week report goes day by day
+from datetime import date, timedelta
+app_usage.add_time("chrome.exe", 1800, date.today() - timedelta(days=2)); app_usage.add_site_time("youtube.com", 600, date.today() - timedelta(days=2))
+sub7, body7, html7 = pr.build_full("week")
+assert "apps: " in body7 and "websites: youtube.com 10m" in body7 and "nothing recorded" in body7 and "Websites: youtube.com 10m" in html7
 assert store["parent_report_last"]
 assert store["parent_email"] == "mom@example.com" and store["parent_report_weekly"] is True   # remembered, and weekly switched on by the first send
 assert not pr.due()                                                 # just sent

@@ -172,6 +172,19 @@ def daily_totals(days: int = 7) -> list[tuple[str, float]]:
             for i in range(days)]
 
 
+def day_detail(day_iso: str, max_apps: int = 4, max_sites: int = 3) -> dict:
+    """What happened on one day: total seconds, the apps used most and the websites visited most (names and times only)."""
+    conn = _web_connect()
+    try:
+        apps = conn.execute("SELECT app, seconds FROM usage WHERE day = ? ORDER BY seconds DESC", (day_iso,)).fetchall()
+        sites = conn.execute("SELECT host, seconds FROM web_usage WHERE day = ? ORDER BY seconds DESC", (day_iso,)).fetchall()
+    finally:
+        conn.close()
+    return {"total": float(sum(x[1] for x in apps)),
+            "apps": [(friendly(a), float(sec)) for a, sec in apps[:max_apps]],
+            "sites": [(h, float(sec)) for h, sec in sites[:max_sites]]}
+
+
 def clear_history() -> None:
     conn = _connect()
     try:
