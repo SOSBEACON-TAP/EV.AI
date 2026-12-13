@@ -22,37 +22,89 @@ def valid(address: str) -> bool:
     return bool(_EMAIL.match((address or "").strip()))
 
 
-def build(period: str = "week") -> tuple[str, str]:
-    """(subject, plain-text body) for `period` (today, yesterday, week, month)."""
+def _range_text(period: str) -> str:
+    today = datetime.now().date()
+    days = {"today": 1, "yesterday": 1, "week": 7, "month": 30}.get(period, 1)
+    end = today - timedelta(days=1) if period == "yesterday" else today
+    start = end - timedelta(days=days - 1)
+    f = lambda d: f"{d.day} {d.strftime('%b')}"
+    return f(end) if days == 1 else f"{f(start)} to {f(end)}"
+
+
+def _daily(period: str) -> list[tuple[str, str]]:
+    """Day-by-day totals for the week and month reports (so a week report shows the whole week, not one day)."""
+    n = {"week": 7, "month": 30}.get(period)
+    if not n:
+        return []
+    out = []
+    for day, secs in app_usage.daily_totals(n):
+        try:
+            label = datetime.fromisoformat(day).strftime("%a %d %b")
+        except ValueError:
+            label = day
+        out.append((label, app_usage.fmt_duration(secs)))
+    return out
+
+
+def build_full(period: str = "week") -> tuple[str, str, str]:
+    """(subject, plain-text body, HTML body) for `period` (today, yesterday, week, month)."""
     s = app_usage.get_usage_summary(period)
     label = _LABEL.get(period, period)
-    lines = [f"EV AI usage report for {label}", ""]
+    when = _range_text(period)
+    title = f"EV AI usage report for {label} ({when})"
+    text = [title, ""]
+    rows: list[tuple[str, list[str]]] = []
     if "error" in s or s.get("message"):
-        lines.append(s.get("error") or s.get("message"))
+        text.append(s.get("error") or s.get("message"))
     else:
-        lines.append(f"Total time on this computer: {s['total']}")
+        text.append(f"Total time on this computer: {s['total']}")
+        daily = _daily(period)
+        if daily:
+            text += ["", "Day by day:"] + [f"  - {d}: {t}" for d, t in daily]
+            rows.append(("Day by day", [f"{d}: {t}" for d, t in daily]))
         top = s.get("top_apps") or s.get("apps") or []
         if top:
-            lines += ["", "Most used apps:"] + [f"  - {a.get('app', a.get('name', ''))}: {a.get('time', '')}" for a in top[:8]]
+            items = [f"{a.get('app', a.get('name', ''))}: {a.get('time', '')}" for a in top[:8]]
+            text += ["", "Most used apps:"] + [f"  - {x}" for x in items]; rows.append(("Most used apps", items))
         if s.get("by_category"):
-            lines += ["", "By kind of use:"] + [f"  - {c}: {t}" for c, t in s["by_category"].items()]
+            items = [f"{c}: {t}" for c, t in s["by_category"].items()]
+            text += ["", "By kind of use:"] + [f"  - {x}" for x in items]; rows.append(("By kind of use", items))
         if s.get("top_websites_in_chrome"):
-            lines += ["", "Websites in Chrome:"] + [f"  - {w['site']}: {w['time']}" for w in s["top_websites_in_chrome"]]
-    lines += ["", "This report was sent from EV AI on the computer it describes, to the address set in its Insights window.",
-              "It lists only app names, website names and times. It does not include what was typed, read or watched."]
-    return f"EV AI usage report: {label}", "\n".join(lines)
+            items = [f"{w['site']}: {w['time']}" for w in s["top_websites_in_chrome"]]
+            text += ["", "Websites in Chrome:"] + [f"  - {x}" for x in items]; rows.append(("Websites in Chrome", items))
+    foot = ("This report was sent from EV AI on the computer it describes, to the address set in its Insights window. "
+            "It lists only app names, website names and times. It does not include what was typed, read or watched.")
+    text += ["", foot]
+    from html import escape as e
+    h = [f'<div style="font-family:Segoe UI,Arial,sans-serif;max-width:560px;color:#1f2430">',
+         f'<h2 style="margin:0 0 4px">EV AI usage report</h2><div style="color:#667;margin-bottom:14px">{e(label.capitalize())} ({e(when)})</div>']
+    if "error" in s or s.get("message"):
+        h.append(f"<p>{e(s.get('error') or s.get('message'))}</p>")
+    else:
+        h.append(f'<p style="font-size:18px;margin:0 0 12px"><b>Total time on this computer: {e(str(s["total"]))}</b></p>')
+        for head, items in rows:
+            h.append(f'<h3 style="margin:14px 0 4px;font-size:14px">{e(head)}</h3><ul style="margin:0;padding-left:18px">'
+                     + "".join(f"<li>{e(x)}</li>" for x in items) + "</ul>")
+    h.append(f'<p style="color:#778;font-size:12px;margin-top:18px">{e(foot)}</p></div>')
+    return f"EV AI usage report: {label} ({when})", "\n".join(text), "".join(h)
+
+
+def build(period: str = "week") -> tuple[str, str]:
+    """(subject, plain-text body) for `period`."""
+    sub, text, _ = build_full(period)
+    return sub, text
 
 
 def send(period: str = "week") -> dict:
     to = (user_prefs.get("parent_email") or "").strip()
     if not valid(to):
         return {"error": "Type the parent's email address in Insights first."}
-    subject, body = build(period)
+    subject, body, html = build_full(period)
     r = None
     from core import google_account as g
     if g.connected() and g.has_scope("gmail.send"):       # sent from the signed-in Google account, no password needed
         try:
-            r = g.send_mail(to, subject, body)
+            r = g.send_mail(to, subject, body, html)
         except g.GoogleError as e:
             r = {"error": str(e)}
     if r is None or "error" in r:

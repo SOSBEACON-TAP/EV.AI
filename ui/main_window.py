@@ -859,7 +859,7 @@ class MainWindow(QMainWindow):
                  ("👥 SAVED CONTACTS", self._open_contacts), ("🗂 SPACES", self._open_spaces),
                  ("🧠 EV BRAIN", self._open_brain), ("🕒 SCHEDULED", self._open_scheduled),
                  ("🔌 DEVICES", self._open_devices), ("🤝 FRIENDS", self._open_friends),
-                 ("🗃 PHOTO SORTER", self._open_photo_sorter)]
+                 ("🗃 PHOTO SORTER", self._open_photo_sorter), ("📅 AGENDA", self._open_agenda)]
         # AD BLOCKER sits right after the Tools buttons (apply_home_layout keeps it in the first free slot, no gaps)
         self.adblock_btn = HoverButton("🛡 AD BLOCKER")
         self.adblock_btn.setMinimumHeight(30)
@@ -1284,6 +1284,17 @@ class MainWindow(QMainWindow):
             traceback.print_exc()
             from PySide6.QtWidgets import QMessageBox
             QMessageBox.warning(self, "Ad blocker", f"Couldn't open the ad blocker:\n{e}")
+
+    def _open_agenda(self) -> None:
+        """EV ACTIONS > AGENDA: your Google Calendar for the coming days, and a form to add an event."""
+        try:
+            from ui.agenda_dialog import AgendaDialog
+            AgendaDialog(self).exec()
+        except Exception as e:
+            import traceback
+            traceback.print_exc()
+            from PySide6.QtWidgets import QMessageBox
+            QMessageBox.warning(self, "Agenda", f"Couldn't open the agenda:\n{e}")
 
     def _open_photo_sorter(self) -> None:
         """EV ACTIONS > PHOTO SORTER: opens the sorting page in Chrome (or Edge)."""

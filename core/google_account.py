@@ -99,18 +99,26 @@ def has_scope(name: str) -> bool:
     return any(x.endswith("/" + name) for x in _load().get("scope", "").split())
 
 
-def send_mail(to: str, subject: str, body: str) -> dict:
-    """Sends a plain-text email from the linked Google account (Gmail API, send-only permission)."""
+def send_mail(to: str, subject: str, body: str, html: str = "", from_name: str = "EV AI") -> dict:
+    """Sends an email from the linked Google account (Gmail API, send-only permission).
+    Gmail always sends from the account you signed in with; only the display name ("EV AI") can differ."""
     from email.message import EmailMessage
+    from email.utils import formataddr, formatdate, make_msgid
     if not has_scope("gmail.send"):
         raise GoogleError("This Google sign-in doesn't allow sending email yet. Press DISCONNECT, then sign in again and allow sending.")
     m = EmailMessage()
     m["To"], m["Subject"] = to, subject
-    if account_email():
-        m["From"] = account_email()
+    me = account_email()
+    if me:
+        m["From"] = formataddr((from_name, me)) if from_name else me
+        m["Reply-To"] = me
+    m["Date"] = formatdate(localtime=True)
+    m["Message-ID"] = make_msgid(domain=(me.split("@")[-1] if "@" in me else "gmail.com"))
     m.set_content(body)
+    if html:
+        m.add_alternative(html, subtype="html")
     r = _api("POST", _GMAIL_SEND, body={"raw": base64.urlsafe_b64encode(m.as_bytes()).decode()})
-    return {"status": "sent", "id": r.get("id", "")}
+    return {"status": "sent", "id": r.get("id", ""), "from": me}
 
 
 def status() -> str:

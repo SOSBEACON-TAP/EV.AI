@@ -178,6 +178,14 @@ class InsightsDialog(QDialog):
         self._parent.setPlaceholderText("Parent's email address")
         self._parent.editingFinished.connect(lambda: user_prefs.set_value("parent_email", self._parent.text().strip()))
         pr.addWidget(self._parent, 1)
+        self._report_period = QComboBox()
+        for label, key in (("Last 7 days", "week"), ("Today", "today"), ("Yesterday", "yesterday"), ("Last 30 days", "month")):
+            self._report_period.addItem(label, key)
+        i = self._report_period.findData(user_prefs.get("parent_report_period") or "week")
+        self._report_period.setCurrentIndex(max(0, i))
+        self._report_period.currentIndexChanged.connect(
+            lambda _: user_prefs.set_value("parent_report_period", self._report_period.currentData()))
+        pr.addWidget(self._report_period)
         self._send_btn = QPushButton("SEND REPORT NOW")
         self._send_btn.clicked.connect(self._send_report)
         self._report_done.connect(self._on_report_done)
@@ -209,7 +217,12 @@ class InsightsDialog(QDialog):
     @staticmethod
     def _last_text() -> str:
         last = user_prefs.get("parent_report_last")
-        return ("The report lists app names, website names and times, sent by email from the account set in Settings. "
+        try:
+            from core import google_account as _g
+            who = f"the Google account {_g.account_email()}" if _g.connected() and _g.account_email() else "the account set in Settings"
+        except Exception:
+            who = "the account set in Settings"
+        return (f"The report lists app names, website names and times, sent by email from {who} (the sender name shows as EV AI). "
                 + (f"Last sent: {last.replace('T', ' ')}." if last else "Not sent yet."))
 
     def _send_report(self) -> None:
@@ -220,7 +233,7 @@ class InsightsDialog(QDialog):
             return
         self._send_btn.setEnabled(False)
         self._report_note.setText("Sending…")
-        period = self._period.currentData() or "week"
+        period = self._report_period.currentData() or "week"      # its own choice: not the day shown above
 
         def work():
             try:

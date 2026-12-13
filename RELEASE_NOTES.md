@@ -1,3 +1,13 @@
+EV AI 1.0.49 (build 87)
+
+NEW
+- AGENDA (EV ACTIONS): your Google Calendar for the next 24 hours, 3, 7 or 30 days, and a form to add an event. Uses the Google account you linked.
+
+FIXED
+- SEND REPORT NOW sent whatever day was shown in the Insights view (often "today"). It now has its own box next to the button, set to Last 7 days, and the week and month reports list every day. The email also comes as a proper HTML message with the sender name "EV AI".
+- Mail landing in junk: the report is now a normal multi-part message (text and HTML) with date, reply address and a clear sender name. Where a message still goes to junk, press Not junk once; the recipient's mail service decides.
+- The Insights window says which Google account the report is sent from. Gmail always sends from the account you signed in with: to send from the EV AI address, sign in with that account.
+
 EV AI 1.0.49
 
 NEW (Chrome extension 1.14.0)

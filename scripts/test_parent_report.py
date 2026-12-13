@@ -17,7 +17,9 @@ sent = []
 from tools import mailer
 mailer.send_email = lambda to, s, b, confirmed=False: sent.append((to, s, confirmed)) or {"status": "sent"}
 store["parent_email"] = "mom@example.com"
-assert pr.send("week") == {"status": "sent"} and sent == [("mom@example.com", "EV AI usage report: the last 7 days", True)]
+assert pr.send("week") == {"status": "sent"} and len(sent) == 1 and sent[0][0] == "mom@example.com" and sent[0][1].startswith("EV AI usage report: the last 7 days (") and sent[0][2] is True
+sub7, body7, html7 = pr.build_full("week")
+assert "Day by day:" in body7 and body7.count("\n  - ") >= 7 and "<li>" in html7 and "Day by day" in html7       # the week report lists every day
 assert store["parent_report_last"]
 assert store["parent_email"] == "mom@example.com" and store["parent_report_weekly"] is True   # remembered, and weekly switched on by the first send
 assert not pr.due()                                                 # just sent
@@ -29,9 +31,9 @@ from core import google_account as g
 smtp_before = len(sent)
 g.connected = lambda: True; g.has_scope = lambda n: True
 via = []
-g.send_mail = lambda to, sub, body: via.append(to) or {"status": "sent"}
+g.send_mail = lambda to, sub, body, html="": via.append(to) or {"status": "sent"}
 store["parent_email"] = "mom@example.com"
 assert pr.send("week") == {"status": "sent"} and via == ["mom@example.com"] and len(sent) == smtp_before
-g.send_mail = lambda to, sub, body: (_ for _ in ()).throw(g.GoogleError("boom"))
+g.send_mail = lambda to, sub, body, html="": (_ for _ in ()).throw(g.GoogleError("boom"))
 assert pr.send("week") == {"status": "sent"} and len(sent) == smtp_before + 1        # Google failed: falls back to the Settings email account
 print("parent report OK")
