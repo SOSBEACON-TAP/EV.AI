@@ -1,3 +1,8 @@
+EV AI 1.0.49
+
+NEW (Chrome extension 1.14.0)
+- Tabs tab: "Reading time" (words on the page and minutes to read) and "Copy page as Markdown" (a [title](link) line, plus your selected text as a quote).
+
 EV AI 1.0.48
 
 NEW

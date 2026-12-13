@@ -277,3 +277,25 @@ $("copyTabs").onclick = async () => {
   try { await navigator.clipboard.writeText(tabs.map((t) => (t.title || t.url) + "\n" + t.url).join("\n\n")); tabNote("Copied " + tabs.length + " links"); }
   catch (e) { tabNote("Could not copy"); }
 };
+
+// ---- 1.14.0: reading time and "copy this page as a Markdown link"
+async function pageWords() {
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  if (!tab || !/^https?:/.test(tab.url || "")) return null;
+  const [r] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: () => {
+    const root = document.querySelector("article, main") || document.body;
+    return { words: ((root && root.innerText) || "").trim().split(/\s+/).filter(Boolean).length, title: document.title, url: location.href, sel: String(getSelection() || "").trim() };
+  } });
+  return r && r.result;
+}
+$("readTime").onclick = async () => {
+  const r = await pageWords();
+  tabNote(r ? r.words + " words, about " + Math.max(1, Math.round(r.words / 230)) + " min to read" : "Open a normal web page first");
+};
+$("copyMd").onclick = async () => {
+  const r = await pageWords();
+  if (!r) { tabNote("Open a normal web page first"); return; }
+  const t = (r.title || r.url).replace(/([\[\]])/g, "\\$1");
+  try { await navigator.clipboard.writeText("[" + t + "](" + r.url + ")" + (r.sel ? "\n\n> " + r.sel.replace(/\n+/g, "\n> ") : "")); tabNote("Copied as a Markdown link" + (r.sel ? " with your selection" : "")); }
+  catch (e) { tabNote("Could not copy"); }
+};
