@@ -213,13 +213,7 @@ async function adsRefresh() {
   $("adSite").dataset.host = host;
   $("adSite").textContent = adAllow.includes(host) ? "Block ads again on " + host : "Allow ads on " + host;
 }
-async function adsSyncRules() {
-  const { adsOn = true, adAllow = [] } = await chrome.storage.local.get(["adsOn", "adAllow"]);
-  await chrome.declarativeNetRequest.updateEnabledRulesets(adsOn ? { enableRulesetIds: ["ads"] } : { disableRulesetIds: ["ads"] });
-  const old = (await chrome.declarativeNetRequest.getDynamicRules()).filter((r) => r.id >= 10000).map((r) => r.id);
-  await chrome.declarativeNetRequest.updateDynamicRules({ removeRuleIds: old, addRules: adAllow.slice(0, 200).map((h, i) => ({
-    id: 10000 + i, priority: 5, action: { type: "allowAllRequests" }, condition: { requestDomains: [h], resourceTypes: ["main_frame", "sub_frame"] } })) });
-}
+const adsSyncRules = () => chrome.runtime.sendMessage({ type: "adsync" }).catch(() => {});
 $("adsSw").onchange = async () => { await chrome.storage.local.set({ adsOn: $("adsSw").checked }); await adsSyncRules(); adsRefresh(); };
 $("adSite").onclick = async () => {
   const host = $("adSite").dataset.host; if (!host) return;

@@ -1,9 +1,10 @@
-EV AI 1.0.49 (build 87)
+EV AI 1.0.50 (build 88)
 
 NEW
 - AGENDA (EV ACTIONS): your Google Calendar for the next 24 hours, 3, 7 or 30 days, and a form to add an event. Uses the Google account you linked.
 
 FIXED
+- Ad blocker (extension 1.14.1): the Block ads switch and your allowed sites are now re-applied whenever Chrome starts or the extension updates (Chrome used to forget them after an update, so a switch you turned off could come back on). Many more ad and tracker names and ad URL patterns are blocked, including YouTube ad pings. Reload the extension in chrome://extensions.
 - SEND REPORT NOW sent whatever day was shown in the Insights view (often "today"). It now has its own box next to the button, set to Last 7 days, and the week and month reports go day by day and say what was done each day: the apps and websites used, with times (or "nothing recorded"). The email also comes as a proper HTML message with the sender name "EV AI".
 - Mail landing in junk: the report is now a normal multi-part message (text and HTML) with date, reply address and a clear sender name. Where a message still goes to junk, press Not junk once; the recipient's mail service decides.
 - The Insights window says which Google account the report is sent from. Gmail always sends from the account you signed in with: to send from the EV AI address, sign in with that account.

@@ -529,3 +529,20 @@ chrome.runtime.onMessage.addListener((m, _s, send) => {
   })();
   return true;
 });
+
+
+// ---- ad blocker: Chrome forgets which static rulesets were on after an extension update, so the switch and the allow-list are re-applied
+// whenever the browser starts, the extension is installed or updated, and the settings change (not only when the popup is opened).
+async function adsSync() {
+  try {
+    const { adsOn = true, adAllow = [] } = await chrome.storage.local.get(["adsOn", "adAllow"]);
+    await chrome.declarativeNetRequest.updateEnabledRulesets(adsOn ? { enableRulesetIds: ["ads"] } : { disableRulesetIds: ["ads"] });
+    const old = (await chrome.declarativeNetRequest.getDynamicRules()).filter((r) => r.id >= 10000).map((r) => r.id);
+    await chrome.declarativeNetRequest.updateDynamicRules({ removeRuleIds: old, addRules: adAllow.slice(0, 200).map((h, i) => ({
+      id: 10000 + i, priority: 5, action: { type: "allowAllRequests" }, condition: { requestDomains: [h], resourceTypes: ["main_frame", "sub_frame"] } })) });
+  } catch (e) { /* retried at the next start */ }
+}
+chrome.runtime.onInstalled.addListener(adsSync);
+chrome.runtime.onStartup.addListener(adsSync);
+chrome.storage.onChanged.addListener((c) => { if (c.adsOn || c.adAllow) adsSync(); });
+chrome.runtime.onMessage.addListener((m, _s, reply) => { if (m && m.type === "adsync") { adsSync().then(() => reply(true)); return true; } });
