@@ -113,6 +113,32 @@ def _playing() -> bool:
         return True
 
 
+def diagnose() -> str:
+    """Plain-text report of what EV sees right now (for the CHECK SPOTIFY button)."""
+    if sys.platform != "win32":
+        return "This check works on Windows only."
+    lines = []
+    try:
+        import pycaw.pycaw, comtypes  # noqa: F401
+    except Exception as e:
+        return f"The audio parts (pycaw, comtypes) are missing: {e}"
+    try:
+        titles = _titles() if _spotify_pids() else []
+    except Exception as e:
+        return f"Could not read Spotify's windows: {e}"
+    if not titles:
+        return "Spotify is not running (no spotify.exe found)."
+    lines.append("Spotify window titles: " + " | ".join(repr(t) for t in titles))
+    try:
+        ss = _sessions()
+        lines.append(f"Spotify audio sessions: {len(ss)}, states: {[s.State for s in ss]}, muted: {_is_muted()}")
+    except Exception as e:
+        lines.append(f"Could not read Spotify's volume: {e}")
+    lines.append("EV thinks an ad is playing: " + ("YES" if is_ad(titles) and _playing() else "no")
+                 + ("   (watcher is running)" if _thread and _thread.is_alive() else "   (the watcher is NOT running)"))
+    return "\n".join(lines)
+
+
 _thread: threading.Thread | None = None
 _stop = threading.Event()
 

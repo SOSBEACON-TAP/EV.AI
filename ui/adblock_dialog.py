@@ -68,6 +68,9 @@ class AdBlockDialog(QDialog):
         self.spotify.setChecked(bool(user_prefs.get("spotify_ad_mute")))
         self.spotify.toggled.connect(self._spotify_toggled)
         lay.addWidget(self.spotify)
+        chk = QPushButton("CHECK SPOTIFY NOW")
+        chk.clicked.connect(self._check_spotify)
+        lay.addWidget(chk)
         self._finished.connect(self._after_set)
         self._refresh()
 
@@ -84,6 +87,14 @@ class AdBlockDialog(QDialog):
                 spotify_mute.stop()
         except Exception as e:
             QMessageBox.warning(self, "Spotify mute", f"Could not change it: {e}")
+
+    def _check_spotify(self) -> None:
+        """Shows what EV sees in Spotify's windows and audio right now (play an ad first, then press this)."""
+        try:
+            from core import spotify_mute
+            QMessageBox.information(self, "Spotify check", spotify_mute.diagnose())
+        except Exception as e:
+            QMessageBox.warning(self, "Spotify check", f"Could not check: {e}")
 
     def _refresh(self) -> None:
         on = hosts_blocker.is_on()
