@@ -21,7 +21,7 @@ _BAD = ("free", "premium")           # "Spotify Free" / "Spotify Premium" is the
 def is_ad(titles: list[str]) -> bool:
     for t in titles:
         t = (t or "").strip().lower()
-        if t in _AD_TITLES and not any(b in t for b in _BAD):
+        if t.startswith("advertisement") or t in _AD_TITLES and not any(b in t for b in _BAD):
             return True
     return False
 

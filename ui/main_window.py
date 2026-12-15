@@ -187,6 +187,7 @@ class MainWindow(QMainWindow):
         # Full-screen HUD overlay (Automatic, Serious, Study, Observation)
         # — shown instead of the full dashboard. Created lazily on first use.
         self._hud_overlay = None
+        self._hud_forced = False        # the HUD button of any mode
         self._recent_commands = []  # last few things the user typed/said
 
         self._jarvis_on = False
@@ -1038,6 +1039,23 @@ class MainWindow(QMainWindow):
 
         return col
 
+    def _hud_button(self) -> "HoverButton":
+        """The HUD button every mode has on the right-hand side: brings the full-screen HUD up or puts it away."""
+        b = HoverButton("🖥 HUD")
+        b.setToolTip("Full-screen HUD for this mode (click again, or its close button, to come back)")
+        b.clicked.connect(self._toggle_hud)
+        return b
+
+    def _toggle_hud(self) -> None:
+        if self._style_char == "edith":                  # Edith's HUD is her own overlay
+            if self._observing:
+                self._stop_observation()
+            else:
+                self._edith_hud_on()
+            return
+        self._hud_forced = not self._hud_forced
+        self._sync_corner_ui()
+
     def _build_right_column(self) -> QWidget:
         col = QWidget()
         layout = QVBoxLayout(col)
@@ -1048,6 +1066,7 @@ class MainWindow(QMainWindow):
         title = QLabel("QUICK ACTIONS")
         title.setObjectName("SectionTitle")
         p_layout.addWidget(title)
+        p_layout.addWidget(self._hud_button())
 
         # Note: there's no "View Memory" button — the feature is still fully
         # there, just reached by typing/saying "view memory" (see
@@ -1080,6 +1099,7 @@ class MainWindow(QMainWindow):
         jr_title = QLabel("JARVIS CHECKS")
         jr_title.setObjectName("SectionTitle")
         jr_layout.addWidget(jr_title)
+        jr_layout.addWidget(self._hud_button())
         for label, command in (
             ("Full Status Report", "give me a full status report"),
             ("Top Processes", "what is using the most CPU and memory right now"),
@@ -1104,6 +1124,7 @@ class MainWindow(QMainWindow):
         self._char_title = QLabel("TOOLS")
         self._char_title.setObjectName("SectionTitle")
         ch_outer.addWidget(self._char_title)
+        ch_outer.addWidget(self._hud_button())
         from ui.body_hud import BodyHud                     # Baymax's human-body HUD, shown only in Baymax mode
         self._body_hud = BodyHud()
         self._body_hud.setVisible(False)
@@ -1134,6 +1155,7 @@ class MainWindow(QMainWindow):
         ur_panel = glass_panel(accent="gold")
         ur_layout = QVBoxLayout(ur_panel)
         self._hack_radar = HackRadarPanel(self._hack)
+        ur_layout.addWidget(self._hud_button())
         ur_layout.addWidget(self._hack_radar)
         ur_panel.setVisible(False)
         self._ultron_right = ur_panel
@@ -2774,7 +2796,7 @@ class MainWindow(QMainWindow):
     # ------------------------------------------------------------------
     def _should_use_hud(self) -> bool:
         mode_wants_it = self._current_mode is not None and self._current_mode.uses_hud_overlay
-        return mode_wants_it or self._observing
+        return mode_wants_it or self._observing or self._hud_forced
 
     def _sync_corner_ui(self) -> None:
         self._refresh_face()
@@ -2811,9 +2833,13 @@ class MainWindow(QMainWindow):
                 self._hud_overlay.tool_requested.connect(self._on_mode_tool)
             self._hud_overlay.set_state(self._state)
             mode_is_hud_mode = self._current_mode and self._current_mode.uses_hud_overlay
-            self._hud_overlay.set_mode_label(
-                f"{self._current_mode.label} MODE" if mode_is_hud_mode else "OBSERVING"
-            )
+            if mode_is_hud_mode:
+                label = f"{self._current_mode.label} MODE"
+            elif self._hud_forced and not self._observing:
+                label = f"{dict(self.MODE_LIST).get(self._current_mode_name(), self._current_mode_name().upper())} MODE"
+            else:
+                label = "OBSERVING"
+            self._hud_overlay.set_mode_label(label)
             self._hud_overlay.set_mic_active(
                 self._listener_thread is not None and self._listener_thread.isRunning()
             )
@@ -2833,6 +2859,11 @@ class MainWindow(QMainWindow):
         restore button or double-clicked the ring). Drops back to Normal
         mode and turns Observation off, rather than leaving corner-UI
         state active behind a now-visible window."""
+        if self._hud_forced:                             # opened with a mode's HUD button: just put the HUD away, keep the mode
+            self._hud_forced = False
+            if not self._observing:
+                self._sync_corner_ui()
+                return
         if self._observing:
             self._stop_observation()
         if AI_AVAILABLE and Mode is not None:

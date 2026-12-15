@@ -60,7 +60,8 @@ class AdBlockDialog(QDialog):
             "The system ad blocker cannot remove ads that Spotify plays inside its own audio stream, and EV AI will not "
             "tamper with Spotify. What EV can do instead: when Spotify says an ad is playing, mute only Spotify's own "
             "volume (never the whole computer) and bring it back when the music returns. The ad still plays, you just "
-            "do not hear it. If you muted Spotify yourself, EV leaves it alone. Takes effect after EV restarts.")
+            "do not hear it. If you muted Spotify yourself, EV leaves it alone. For Spotify in Chrome (open.spotify.com) the EV extension "
+            "does the same for the tab, whenever its Block ads switch is on.")
         spot_info.setWordWrap(True)
         lay.addWidget(spot_info)
         self.spotify = WrapCheckBox("Mute Spotify while an ad plays")

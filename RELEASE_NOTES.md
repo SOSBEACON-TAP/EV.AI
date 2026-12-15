@@ -1,3 +1,12 @@
+EV AI 1.0.51 (build 89)
+
+NEW
+- HUD button in every mode: the right-hand panel of EV, Jarvis, Ultron, Friday, Tars, Gideon, Baymax and Overdrive now starts with a HUD button that brings up the full-screen HUD for that mode. Click it again, or the HUD's close button, to come back and stay in the same mode. In Edith it switches her own HUD.
+- Spotify in Chrome: extension 1.14.2 mutes the tab while a Spotify ad plays and brings the sound back with the music (off with the Block ads switch). Reload the extension in chrome://extensions.
+
+NOTE
+- No ad blocker can remove Spotify's audio ads in the Windows app, because they come from the same servers as the music. EV mutes only Spotify during an ad (EV ACTIONS > AD BLOCKER > Mute Spotify while an ad plays); Spotify Premium removes the ads.
+
 EV AI 1.0.50 (build 88)
 
 NEW

@@ -546,3 +546,14 @@ chrome.runtime.onInstalled.addListener(adsSync);
 chrome.runtime.onStartup.addListener(adsSync);
 chrome.storage.onChanged.addListener((c) => { if (c.adsOn || c.adAllow) adsSync(); });
 chrome.runtime.onMessage.addListener((m, _s, reply) => { if (m && m.type === "adsync") { adsSync().then(() => reply(true)); return true; } });
+
+// ---- Spotify Web Player: the tab is muted while an ad plays (and only if this code muted it)
+const _spotMuted = new Set();
+chrome.runtime.onMessage.addListener((m, sender) => {
+  if (!m || m.type !== "spotifyad" || !sender.tab) return;
+  const id = sender.tab.id;
+  if (m.ad) {
+    if (!sender.tab.mutedInfo || !sender.tab.mutedInfo.muted) { _spotMuted.add(id); chrome.tabs.update(id, { muted: true }).catch(() => {}); }
+  } else if (_spotMuted.has(id)) { _spotMuted.delete(id); chrome.tabs.update(id, { muted: false }).catch(() => {}); }
+});
+chrome.tabs.onRemoved.addListener((id) => _spotMuted.delete(id));

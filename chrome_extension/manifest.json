@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "EV AI for Chrome",
-  "version": "1.14.1",
+  "version": "1.14.2",
   "description": "Ask EV AI about the page you are on and control Chrome with your voice. Talks only to EV AI on this computer.",
   "permissions": [
     "activeTab",
@@ -101,6 +101,15 @@
         "cookies.js"
       ],
       "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "https://open.spotify.com/*"
+      ],
+      "js": [
+        "spotify.js"
+      ],
+      "run_at": "document_idle"
     }
   ],
   "icons": {
