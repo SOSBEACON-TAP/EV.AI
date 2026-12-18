@@ -1,7 +1,7 @@
 """
 tools/photo_sorter.py
 ----------------------
-Opens the Photo Sorter (assets/photo_sorter/index.html): one self-contained page that sorts a folder of photos and videos.
+Opens the Folder Sorter (assets/photo_sorter/index.html): one self-contained page that sorts a folder of photos and videos.
 It needs a Chromium browser (Chrome, or Edge) because only those can open a folder for reading and writing, so EV starts one of
 those directly instead of whatever the default browser is. Everything runs inside the browser: no server, no paid service.
 """
@@ -41,11 +41,11 @@ def find_browser() -> tuple[str, str] | None:
     return None
 
 
-def open_photo_sorter() -> dict:
-    """Open the Photo Sorter in Chrome (or Edge). It asks which folder to sort; try it on a test folder first."""
+def open_folder_sorter() -> dict:
+    """Open the Folder Sorter in Chrome (or Edge). It asks which folders to sort; try it on a test folder first."""
     page = page_path()
     if not page.exists():
-        return {"status": "error", "error": "The Photo Sorter page is missing from this install."}
+        return {"status": "error", "error": "The Folder Sorter page is missing from this install."}
     url = page.as_uri()
     found = find_browser()
     if found:
@@ -63,3 +63,6 @@ def open_photo_sorter() -> dict:
                 "note": f"{err}. Opened in your default browser; sorting real folders only works in Chrome or Edge, the Demo works anywhere."}
     except Exception as e:
         return {"status": "error", "error": str(e)}
+
+
+open_photo_sorter = open_folder_sorter      # the old name keeps working

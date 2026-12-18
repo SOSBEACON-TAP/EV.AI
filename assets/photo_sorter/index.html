@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Photo Sorter</title>
+<title>Folder Sorter</title>
 <style>
 :root{
   --bg:#ece8df; --win:#fbfaf6; --ink:#1f1c17; --mute:#7b756a; --line:#e4dfd3; --card:#ffffff;
@@ -58,9 +58,10 @@ footer{padding:9px 20px;border-top:1px solid var(--line);color:var(--mute);font-
 <div id="win">
   <header>
     <div class="dots"><i></i><i></i><i></i></div>
-    <h1 id="title">Sorting my <em id="fname">…</em> folder</h1>
+    <h1 id="title">Sorting my <em id="fname">…</em> <span id="fword">folder</span></h1>
     <div class="tools">
-      <button id="bChoose">Choose folder</button>
+      <button id="bChoose">Choose folders</button>
+      <button id="bAdd" disabled>Add folder</button>
       <button id="bDemo">Demo</button>
       <button id="bReplay" disabled>Replay <small>(R)</small></button>
       <button id="bSort" class="pri" disabled>Sort <small>(Space)</small></button>
@@ -120,12 +121,17 @@ const cardEls = {}, numEls = {};
 
 /* ------------------------------------------------------------------ state */
 let items = [];          // {name,size,type,cat,origCat,thumb,handle?,w,h,dur?}
-let rootHandle = null;   // real folder (null for demo / nothing)
+let roots = [];          // real folders chosen (empty for demo / nothing); every file remembers its own folder in it.root
 let isDemo = false, organised = false, busy = false, undoLog = null;
 let counts = {};         // live (animated) counters
 const setMsg = t => { $("msg").textContent = t; };
 const setBar = f => { $("bar").firstElementChild.style.width = Math.round(f * 100) + "%"; };
-const setFolder = n => { $("fname").textContent = n; document.title = "Sorting my " + n + " folder"; };
+const setFolder = n => { $("fname").textContent = n; document.title = "Sorting my " + n + (roots.length > 1 ? " folders" : " folder"); $("fword").textContent = roots.length > 1 ? "folders" : "folder"; };
+function folderLabel(){
+  const n = roots.map(r => r.name);
+  if (n.length <= 1) return n[0] || "…";
+  return n.length <= 2 ? n.join(" and ") : n.slice(0, 2).join(", ") + " +" + (n.length - 2) + " more";
+}
 
 function finalCounts(){
   const c = {}; for (const k in CATS) c[k] = 0;
@@ -142,6 +148,7 @@ function paintAll(){ counts = finalCounts(); paint(counts); $("sTotal").textCont
 function syncButtons(){
   $("bSort").disabled = $("bReplay").disabled = !items.length || busy || anim.running;
   $("bChoose").disabled = $("bDemo").disabled = busy || anim.running;
+  $("bAdd").disabled = busy || anim.running || !roots.length || organised;
   $("bUndo").disabled = !undoLog || busy || anim.running;
 }
 
@@ -223,7 +230,7 @@ async function scanFolder(dir){
   const out = []; let done = 0;
   const work = async f => {
     const file = await f.handle.getFile();
-    const it = {name: f.name, size: file.size, type: file.type, handle: f.handle, cat: "docs", w: 1, h: 1};
+    const it = {name: f.name, size: file.size, type: file.type, handle: f.handle, root: dir, cat: "docs", w: 1, h: 1};
     if (PHOTO_EXT.test(f.name) || file.type.startsWith("image/")) {
       try {
         const bmp = await createImageBitmap(file, {resizeWidth: 160, resizeQuality: "low"});
@@ -242,7 +249,7 @@ async function scanFolder(dir){
   let idx = 0;
   await Promise.all(Array.from({length: 4}, async () => { while (idx < files.length) await work(files[idx++]); }));
   out.sort((a, b) => a.name.localeCompare(b.name, undefined, {numeric: true}));
-  // duplicates: same size first, then SHA-256 (files over 512 MB are never matched, to stay safe on memory)
+  // duplicates (looked for inside this folder): same size first, then SHA-256 (files over 512 MB are never matched, to stay safe on memory)
   const bySize = new Map(); for (const it of out) { (bySize.get(it.size) || bySize.set(it.size, []).get(it.size)).push(it); }
   let hashed = 0, toHash = 0; for (const g of bySize.values()) if (g.length > 1) toHash += g.length;
   for (const g of bySize.values()) {
@@ -345,7 +352,7 @@ function startSort(){
 }
 function finishAnim(){
   anim.running = false; counts = finalCounts(); paint(counts); syncButtons();
-  if (isDemo) { setMsg("That was the demo - nothing on your computer was touched. Choose a folder to sort real files."); return; }
+  if (isDemo) { setMsg("That was the demo - nothing on your computer was touched. Choose folders to sort real files."); return; }
   if (organised) { setMsg("Replay finished. This folder is already organised."); return; }
   setMsg("Sorted in the picture. Nothing has moved yet."); askOrganise();
 }
@@ -355,8 +362,8 @@ function replay(){ if (!items.length || anim.running || busy) return; buildPile(
 function closeModal(){ $("modal").classList.remove("on"); }
 function askOrganise(){
   const real = items.filter(i => i.handle);
-  if (!real.length || !rootHandle) return;
-  $("box").innerHTML = '<h3>Organise ' + real.length + ' files?</h3><p>They will be sorted into folders inside <b>' + esc(rootHandle.name) +
+  if (!real.length || !roots.length) return;
+  $("box").innerHTML = '<h3>Organise ' + real.length + ' files?</h3><p>' + (roots.length > 1 ? 'Each folder is sorted on its own, into folders inside <b>' + roots.map(r => esc(r.name)).join("</b>, <b>") : 'They will be sorted into folders inside <b>' + esc(roots[0].name)) +
     '</b>. Move puts each file in its new folder; Copy leaves the originals where they are. Nothing is deleted or overwritten, and you can Undo.</p>' +
     '<div class="row"><button id="mNo">Not now</button><button id="mCopy">Copy</button><button id="mMove" class="pri">Move</button></div>';
   $("modal").classList.add("on");
@@ -395,35 +402,38 @@ async function copyInto(dir, name, file){
 }
 async function organise(mode){
   closeModal(); busy = true; syncButtons();
-  const made = new Set(), dirs = {}, log = []; let ok = 0, failed = 0, i = 0;
+  const madeBy = new Map(), dirsBy = new Map(), log = []; let ok = 0, failed = 0, i = 0;
   const real = items.filter(x => x.handle);
   for (const it of real) {
     i++; setMsg((mode === "move" ? "Moving " : "Copying ") + i + " of " + real.length + "…"); setBar(i / real.length);
     try {
       const folder = CATS[it.cat].folder;
-      if (!dirs[folder]) dirs[folder] = await getSubdir(rootHandle, folder, made);
+      const root = it.root;
+      if (!madeBy.has(root)) { madeBy.set(root, new Set()); dirsBy.set(root, {}); }
+      const dirs = dirsBy.get(root);
+      if (!dirs[folder]) dirs[folder] = await getSubdir(root, folder, madeBy.get(root));
       const dest = dirs[folder];
       const file = await it.handle.getFile();
       const name = await freeName(dest.h, it.name);
       await copyInto(dest.h, name, file);
-      if (mode === "move") await rootHandle.removeEntry(it.name);     // only reached after a verified copy
-      log.push({orig: it.name, dir: dest.h, dirName: dest.name, name, mode}); ok++;
+      if (mode === "move") await root.removeEntry(it.name);     // only reached after a verified copy
+      log.push({orig: it.name, root, dir: dest.h, dirName: dest.name, name, mode}); ok++;
     } catch (e) { failed++; console.warn("skipped", it.name, e); }
   }
-  undoLog = {log, made, root: rootHandle, mode};
+  undoLog = {log, madeBy, mode};
   organised = true; busy = false; setBar(0); syncButtons();
   setMsg("Done: " + ok + " file" + (ok === 1 ? "" : "s") + (mode === "move" ? " moved" : " copied") + (failed ? ", " + failed + " skipped (left untouched)" : "") + ". You can press Undo.");
 }
 async function undo(){
   if (!undoLog) return; busy = true; syncButtons();
-  const {log, made, root} = undoLog; let back = 0, bad = 0, i = 0;
+  const {log, madeBy} = undoLog; let back = 0, bad = 0, i = 0;
   for (const r of log.slice().reverse()) {
     i++; setMsg("Undoing " + i + " of " + log.length + "…"); setBar(i / log.length);
     try {
       const file = await (await r.dir.getFileHandle(r.name)).getFile();
       if (r.mode === "move") {
-        const nm = await freeName(root, r.orig);
-        await copyInto(root, nm, file);
+        const nm = await freeName(r.root, r.orig);
+        await copyInto(r.root, nm, file);
         await r.dir.removeEntry(r.name);
       } else {
         await r.dir.removeEntry(r.name);       // the copy EV made; the original never left
@@ -431,25 +441,55 @@ async function undo(){
       back++;
     } catch (e) { bad++; console.warn("undo skipped", r.name, e); }
   }
-  for (const n of made) { try { await root.removeEntry(n); } catch (e) { /* not empty: leave it */ } }
+  for (const [root, made] of madeBy) for (const n of made) { try { await root.removeEntry(n); } catch (e) { /* not empty: leave it */ } }
   undoLog = null; organised = false; busy = false; setBar(0);
-  try { items = await scanFolder(root); } catch (e) {}
+  try { items = []; for (const r of roots) items.push(...await scanFolder(r)); } catch (e) {}
   buildPile(); paintAll(); syncButtons();
   setMsg("Undone: " + back + " file" + (back === 1 ? "" : "s") + " put back" + (bad ? ", " + bad + " could not be (left where they are)" : "") + ".");
 }
 
 /* ------------------------------------------------------------------ choose folder + demo */
-async function chooseFolder(){
+async function addFolders(handles, replace){
+  busy = true; syncButtons(); closeModal();
+  if (replace || isDemo || organised) { roots = []; items = []; }
+  isDemo = false; organised = false; undoLog = null;
+  const fresh = [];
+  for (const h of handles) {
+    let dup = false; for (const r of roots) { try { if (await r.isSameEntry(h)) { dup = true; break; } } catch (e) {} }
+    if (!dup) { roots.push(h); fresh.push(h); }
+  }
+  setFolder(folderLabel());
+  const added = [];
+  for (const h of fresh) {
+    setMsg("Looking inside " + h.name + "…");
+    try { added.push(...await scanFolder(h)); } catch (e) { setMsg("Could not read " + h.name + ": " + e.message); }
+  }
+  items = items.concat(added);
+  busy = false; setBar(0); buildPile(); paintAll(); syncButtons();
+  const n = roots.length;
+  if (!items.length) setMsg(n > 1 ? "Those folders have no files directly inside them (sub-folders are left alone)." : "That folder has no files directly inside it (sub-folders are left alone).");
+  else setMsg(items.length + " files found in " + n + " folder" + (n === 1 ? "" : "s") + ". Press Space to sort" + (n === 1 ? ", or Add folder to include more." : "."));
+}
+async function chooseFolder(add){
   if (!window.showDirectoryPicker) { setMsg("This needs Chrome (or Edge) on a computer: your browser can't open folders."); return; }
   let dir;
   try { dir = await window.showDirectoryPicker({mode: "readwrite"}); } catch (e) { return; }
-  busy = true; syncButtons(); closeModal();
-  isDemo = false; organised = false; undoLog = null; rootHandle = dir; setFolder(dir.name);
-  setMsg("Looking inside the folder…");
-  try { items = await scanFolder(dir); } catch (e) { setMsg("Could not read that folder: " + e.message); items = []; }
-  busy = false; setBar(0); buildPile(); paintAll(); syncButtons();
-  if (!items.length) setMsg("That folder has no files directly inside it (sub-folders are left alone).");
-  else setMsg(items.length + " files found. Press Space to sort.");
+  await addFolders([dir], !add);
+}
+// drop one or more folders onto the page
+async function onDrop(e){
+  e.preventDefault();
+  if (busy || anim.running || !e.dataTransfer) return;
+  const hs = [];
+  for (const it of e.dataTransfer.items || []) {
+    if (it.kind !== "file" || !it.getAsFileSystemHandle) continue;
+    try {
+      const h = await it.getAsFileSystemHandle();
+      if (h && h.kind === "directory") { if ((await h.requestPermission({mode: "readwrite"})) === "granted") hs.push(h); }
+    } catch (err) {}
+  }
+  if (hs.length) await addFolders(hs, !roots.length || isDemo || organised);
+  else setMsg("Drop folders (not single files) to sort them.");
 }
 function demoItems(){
   const out = [];
@@ -497,13 +537,14 @@ function demoItems(){
 }
 function demo(){
   if (busy || anim.running) return;
-  isDemo = true; organised = false; undoLog = null; rootHandle = null; setFolder("Demo");
+  isDemo = true; organised = false; undoLog = null; roots = []; setFolder("Demo");
   items = demoItems(); buildPile(); paintAll(); syncButtons();
   setMsg(items.length + " sample files. Press Space to watch them sort.");
 }
 
 /* ------------------------------------------------------------------ wiring */
-$("bChoose").onclick = chooseFolder; $("bDemo").onclick = demo; $("bSort").onclick = startSort; $("bReplay").onclick = replay; $("bUndo").onclick = undo;
+$("bChoose").onclick = () => chooseFolder(false); $("bAdd").onclick = () => chooseFolder(true);
+document.addEventListener("dragover", e => e.preventDefault()); document.addEventListener("drop", onDrop); $("bDemo").onclick = demo; $("bSort").onclick = startSort; $("bReplay").onclick = replay; $("bUndo").onclick = undo;
 document.addEventListener("keydown", e => {
   if ($("modal").classList.contains("on")) { if (e.key === "Escape") closeModal(); return; }
   if (e.target && /input|textarea/i.test(e.target.tagName)) return;

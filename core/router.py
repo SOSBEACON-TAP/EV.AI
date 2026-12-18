@@ -572,10 +572,10 @@ class ToolRouter:
             func=browser_tools.search_web,
         ))
         self.register(Tool(
-            name="open_photo_sorter",
-            description="Open the Photo Sorter, which sorts a folder of photos and videos into Screenshots, Night, Golden hour, Sky and sea, Portraits, Everyday, video lengths, duplicates and docs, with an animation. Use for 'sort my photos', 'organise this folder', 'find duplicate photos'.",
+            name="open_folder_sorter",
+            description="Open the Folder Sorter (once called Photo Sorter), which sorts one or more folders of photos and videos into Screenshots, Night, Golden hour, Sky and sea, Portraits, Everyday, video lengths, duplicates and docs, with an animation. Use for 'sort my photos', 'organise this folder', 'sort my folders', 'find duplicate photos'.",
             parameters={},
-            func=photo_sorter_tools.open_photo_sorter,
+            func=photo_sorter_tools.open_folder_sorter,
         ))
         self.register(Tool(
             name="open_youtube",

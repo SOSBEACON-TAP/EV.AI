@@ -1,3 +1,9 @@
+EV AI 1.0.53 (build 91)
+
+CHANGED
+- PHOTO SORTER is now FOLDER SORTER (EV ACTIONS button, the page, and "sort my folders" by voice; the old name still works).
+- Several folders at once: Choose folders, then Add folder for each further one (or drop several folders onto the page). Every folder is sorted on its own, into category folders inside it, with one question ("Organise N files?", Move or Copy) and one Undo for all of them. Duplicates are looked for inside each folder. Nothing is deleted or overwritten.
+
 EV AI 1.0.52 (build 90)
 
 CHANGED
