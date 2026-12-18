@@ -10,8 +10,9 @@ error", "summarise this window", etc.
 OCR backends (tried in order):
   1. pytesseract  (optional package + Tesseract installed on the PC)
   2. Windows.Media.Ocr via PowerShell (Windows 10/11, no extra packages)
+  3. The AI's own vision (the same provider EV chats with reads the screenshot; nothing to install)
 
-If neither works, a screenshot is still saved under data/screenshots/ and
+If none works, a screenshot is still saved under data/screenshots/ and
 the path is returned so the vision/image path can be used instead.
 """
 
@@ -26,6 +27,23 @@ from pathlib import Path
 from config import APP_ROOT
 
 _MAX_OCR_CHARS = 12000
+_vision_reader = None        # set by the main window: png bytes -> text, using the AI's vision
+
+
+def set_vision_reader(fn) -> None:
+    """Registers the AI-vision fallback used when no OCR engine is installed."""
+    global _vision_reader
+    _vision_reader = fn
+
+
+def _ocr_ai_vision(png_bytes: bytes) -> str | None:
+    if _vision_reader is None:
+        return None
+    try:
+        text = (_vision_reader(png_bytes) or "").strip()
+    except Exception:
+        return None
+    return None if not text or text.lower().startswith("no text found") else text
 _NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
 
 
@@ -86,6 +104,7 @@ Add-Type -AssemblyName System.Runtime.WindowsRuntime
 $null = [Windows.Storage.StorageFile,Windows.Storage,ContentType=WindowsRuntime]
 $null = [Windows.Graphics.Imaging.BitmapDecoder,Windows.Graphics,ContentType=WindowsRuntime]
 $null = [Windows.Media.Ocr.OcrEngine,Windows.Media.Ocr,ContentType=WindowsRuntime]
+$null = [Windows.Globalization.Language,Windows.Globalization,ContentType=WindowsRuntime]
 
 function Await($WinRtTask, $ResultType) {
     $asTask = ([System.WindowsRuntimeSystemExtensions].GetMethods() |
@@ -102,7 +121,10 @@ $stream = Await ($file.OpenAsync([Windows.Storage.FileAccessMode]::Read)) ([Wind
 $decoder = Await ([Windows.Graphics.Imaging.BitmapDecoder]::CreateAsync($stream)) ([Windows.Graphics.Imaging.BitmapDecoder])
 $bitmap = Await ($decoder.GetSoftwareBitmapAsync()) ([Windows.Graphics.Imaging.SoftwareBitmap])
 $engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromUserProfileLanguages()
-if (-not $engine) { $engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromLanguage((New-Object Windows.Globalization.Language 'en-US')) }
+foreach ($tag in 'en-US','en-GB','en-IN','en-CA','en-AU') {
+    if ($engine) { break }
+    try { $engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromLanguage((New-Object Windows.Globalization.Language $tag)) } catch {}
+}
 if (-not $engine) { Write-Output ''; exit 0 }
 $result = Await ($engine.RecognizeAsync($bitmap)) ([Windows.Media.Ocr.OcrResult])
 Write-Output $result.Text
@@ -143,6 +165,9 @@ def read_screen(region: str = "screen") -> dict:
     if not text:
         text = _ocr_windows_powershell(path)
         engine = "windows_ocr" if text else None
+    if not text:
+        text = _ocr_ai_vision(png)
+        engine = "ai_vision" if text else None
 
     if text and len(text) > _MAX_OCR_CHARS:
         text = text[:_MAX_OCR_CHARS]
@@ -162,9 +187,9 @@ def read_screen(region: str = "screen") -> dict:
     else:
         result["status"] = "screenshot_only"
         result["message"] = (
-            "Screenshot saved but no OCR engine was available. "
-            "Install Tesseract + pytesseract, or use Windows 10/11 with the English OCR language pack. "
-            "You can still open the image path or ask the user to describe what they see."
+            "Screenshot saved, but the text could not be read: no OCR engine is installed and the AI's vision could not read it "
+            "(check the AI key, or the vision model, in Settings). Optional: install the Windows English OCR pack "
+            "(Settings > Time & language > Language & region > English > Language options > Optical character recognition)."
         )
     return result
 

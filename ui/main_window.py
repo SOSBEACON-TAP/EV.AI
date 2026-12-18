@@ -165,6 +165,13 @@ class MainWindow(QMainWindow):
         # calls through the same router instance.
         self._tool_router = ToolRouter() if AI_AVAILABLE else None
         self._brain = Brain(router=self._tool_router) if AI_AVAILABLE else None
+        if self._brain is not None:                        # "read my screen" falls back to the AI's vision when no OCR engine is installed
+            try:
+                from tools import screen as _screen_tools
+                _b = self._brain
+                _screen_tools.set_vision_reader(lambda png: _b.read_image_text(png, "image/png", "read"))
+            except Exception as e:
+                print(f"[EV AI] screen vision fallback not set: {e}")
         self._offline = OfflineAssistant(self._tool_router) if self._tool_router is not None else None
         self._last_text = ""
         self._busy_disable_widgets = []  # populated in _build_ui(); disabled while a brain request is in flight
