@@ -1040,9 +1040,9 @@ class MainWindow(QMainWindow):
         return col
 
     def _hud_button(self) -> "HoverButton":
-        """The HUD button every mode has on the right-hand side: brings the full-screen HUD up or puts it away."""
+        """The HUD button every mode has on the right-hand side: the app turns into the mode's avatar in the corner (Edith: her own HUD)."""
         b = HoverButton("🖥 HUD")
-        b.setToolTip("Full-screen HUD for this mode (click again, or its close button, to come back)")
+        b.setToolTip("The app goes away and this mode's avatar stays in the corner. Press Ctrl for a command box; double-click the avatar to bring the app back")
         b.clicked.connect(self._toggle_hud)
         return b
 
@@ -1636,6 +1636,8 @@ class MainWindow(QMainWindow):
             self._edith_hud.set_reply(reply)
         if self._hud_overlay is not None:
             self._hud_overlay.set_last_reply(reply)
+        if getattr(self, "_avatar", None) is not None:
+            self._avatar.set_reply(reply)
         self._speak(speak_text if speak_text is not None else reply)
 
     # ------------------------------------------------------------------
@@ -2796,11 +2798,25 @@ class MainWindow(QMainWindow):
     # ------------------------------------------------------------------
     def _should_use_hud(self) -> bool:
         mode_wants_it = self._current_mode is not None and self._current_mode.uses_hud_overlay
-        return mode_wants_it or self._observing or self._hud_forced
+        return mode_wants_it or self._observing
 
     def _sync_corner_ui(self) -> None:
         self._refresh_face()
         want_hud = self._should_use_hud()
+        want_avatar = self._hud_forced and not want_hud      # the HUD button: the app goes away and the mode's avatar stays in the corner
+        if getattr(self, "_avatar", None) is not None and not want_avatar:
+            self._avatar.hide()
+        if want_avatar:
+            if getattr(self, "_avatar", None) is None:
+                from ui.avatar_corner import AvatarCorner
+                self._avatar = AvatarCorner()
+                self._avatar.submitted.connect(self.handle_user_input)
+                self._avatar.restore_requested.connect(self._exit_corner_ui)
+            self._avatar.set_face(self._current_mode_name())
+            self._avatar.set_state(self._state)
+            self._avatar.show_in_corner()
+            self.hide()
+            return
         edith_hud = want_hud and self._style_char == "edith" and self._observing and not (
             self._current_mode is not None and self._current_mode.uses_hud_overlay)
         if edith_hud:
@@ -3326,6 +3342,8 @@ class MainWindow(QMainWindow):
         self.core_caption.setText(state.label)
         if self._hud_overlay is not None:
             self._hud_overlay.set_state(state)
+        if getattr(self, "_avatar", None) is not None:
+            self._avatar.set_state(state)
         busy = state != AIState.IDLE
         for widget in self._busy_disable_widgets:
             widget.setEnabled(not busy)

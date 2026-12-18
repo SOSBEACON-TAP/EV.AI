@@ -1,3 +1,8 @@
+EV AI 1.0.52 (build 90)
+
+CHANGED
+- The HUD button of every mode now turns EV into its avatar: the app window goes away and only the mode's round face stays in the corner of the screen, always on top. Press and release Ctrl on its own (not Ctrl+C and so on) and a small command box opens beside it; type, press Enter, and the answer shows in a bubble above the avatar (and is spoken as usual). Ctrl again or Esc closes the box. Drag the avatar to move it; double-click it, or press its small expand button, to bring the full app back. Edith keeps her own HUD.
+
 EV AI 1.0.51 (build 89)
 
 NEW
