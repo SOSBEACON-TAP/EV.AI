@@ -1,3 +1,8 @@
+EV AI 1.0.57 (build 96)
+
+FIXED
+- MESSAGE MY PHONE now sends just a message. Before, the phone rang like an incoming call. It now appears as a normal notification (needs the phone app 1.0.13 or newer; older versions still show the old call screen). Find my phone and the shutdown alert still ring, as intended.
+
 EV AI 1.0.56 (build 95)
 
 NEW

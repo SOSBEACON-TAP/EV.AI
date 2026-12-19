@@ -1293,7 +1293,7 @@ class MainWindow(QMainWindow):
                     text = f"Email sent to {v['to']}." if r.get("status") in ("sent", "ok") or "error" not in r else r["error"]
                 else:
                     from core import devices
-                    good, msg = devices.ring_phone(v["message"][:300])
+                    good, msg = devices.send_message(v["message"][:300])
                     text = "Sent to your phone." if good else f"I couldn't send it: {msg}"
             except Exception as e:
                 text = f"It did not send: {e}"
@@ -1473,7 +1473,7 @@ class MainWindow(QMainWindow):
         import threading
 
         def work():
-            good, msg = devices.ring_phone(text[:300])
+            good, msg = devices.send_message(text[:300])
             self.bridge_reply.emit("Sent to your phone." if good else f"I couldn't send it: {msg}")
         threading.Thread(target=work, daemon=True).start()
 

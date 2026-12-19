@@ -108,6 +108,26 @@ def ring_phone(message: str, device_id: str | None = None, timeout: float = 6.0)
         return False, f"Couldn't reach the alert service: {e}"
 
 
+def send_message(text: str, device_id: str | None = None, timeout: float = 6.0) -> tuple[bool, str]:
+    """Send a plain text message to the phone: a normal notification, no ringing and no call screen.
+    (Older phone apps without this feature will still show it as an alert.)"""
+    device_id = device_id or connected_id()
+    if not device_id:
+        return False, "No device is connected."
+    req = urllib.request.Request(
+        f"{server()}/{topic_for(device_id)}", data=("MSG:" + text).encode("utf-8"), method="POST")
+    req.add_header("Title", "Message from EV")
+    req.add_header("Priority", "default")
+    req.add_header("Content-Type", "text/plain; charset=utf-8")
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            return (200 <= resp.status < 300), "Message sent to your phone."
+    except urllib.error.HTTPError as e:
+        return False, f"The alert service said {e.code}."
+    except Exception as e:
+        return False, f"Couldn't reach the alert service: {e}"
+
+
 def call_via_phone(number: str, name: str = "") -> tuple[bool, str]:
     """Ask the connected phone to start a call. The EV phone app shows a full-screen "EV wants to call ..." card;
     the call is only placed when you tap the green call button there (the computer never dials by itself)."""
