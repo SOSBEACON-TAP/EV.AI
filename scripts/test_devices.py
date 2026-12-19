@@ -38,7 +38,7 @@ check("connect with a bad code fails", devices.connect("EV-AAAAA-BBBBB-C")[0] is
 check("connect with a good code", devices.connect(c)[0] and store["device_id"] == dev)
 res = devices.call_for_shutdown("write my essay")
 check("alert is sent to the device channel", res[0] and sent["url"] == "https://ntfy.sh/" + devices.topic_for(dev))
-check("alert is urgent with the task text", sent["h"]["priority"] == "urgent" and "write my essay" in sent["body"])
+check("alert is a plain message with the task text", sent["body"].startswith("MSG:") and "write my essay" in sent["body"])
 store["call_on_shutdown"] = False; sent.clear()
 check("switch off -> no alert", devices.call_for_shutdown("x")[0] is False and not sent)
 store["call_on_shutdown"] = True; store["device_server"] = "https://my.server/"

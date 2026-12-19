@@ -154,7 +154,7 @@ def call_for_shutdown(task: str) -> tuple[bool, str]:
     """Called when the computer is going down with a task still running."""
     if not user_prefs.get("call_on_shutdown") or not connected_id():
         return False, "Phone call on shutdown is off or no device is connected."
-    return ring_phone(shutdown_message(task))
+    return send_message(shutdown_message(task))
 
 
 def find_phone() -> tuple[bool, str]:
