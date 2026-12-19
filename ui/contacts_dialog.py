@@ -10,7 +10,7 @@ connected phone, which shows a call card you tap (see tools/phone_call.py).
 from __future__ import annotations
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import (QComboBox, QDialog, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QPushButton,
+from PySide6.QtWidgets import (QComboBox, QDialog, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QPushButton, QRadioButton,
                                QVBoxLayout)
 
 from core import user_prefs
@@ -169,7 +169,7 @@ class ContactsDialog(QDialog):
 class CallDialog(QDialog):
     """Pick a saved contact (or type a number) and call it through the connected phone."""
 
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, who: str = ""):
         super().__init__(parent)
         self.setWindowTitle("Call phone")
         self.setMinimumWidth(440)
@@ -193,21 +193,25 @@ class CallDialog(QDialog):
             pass
         self.who.setCurrentIndex(-1)
         self.who.lineEdit().setPlaceholderText("Mom, or +91 98765 43210, or an EV friend")
+        if who:
+            self.who.setEditText(who)
         lay.addWidget(self.who)
-        lay.addWidget(QLabel("Call from"))
-        self.where = QComboBox()
-        self.where.addItem("Automatic (EV friend over the internet, else Phone Link, my phone, WhatsApp)", "auto")
-        self.where.addItem("EV friend (free, over the internet)", "friend")
-        self.where.addItem("WhatsApp (opens the chat; press its call icon)", "whatsapp")
-        self.where.addItem("My phone (it shows a call screen to tap)", "phone")
-        self.where.addItem("This computer's own calling program (Phone Link, Teams or Skype)", "computer")
-        i = self.where.findData(user_prefs.get("call_route"))
-        self.where.setCurrentIndex(max(0, i))
-        lay.addWidget(self.where)
-        info = QLabel("An EV friend is called free over the internet from this computer (mic and speakers, no phone or WhatsApp; they press "
-                      "ANSWER in their EV AI). A normal phone number needs one of the other ways: Automatic uses Microsoft Phone Link when it is installed (the sound plays through the PC), otherwise your connected "
-                      "phone (tap the green button on its call screen), otherwise WhatsApp: it opens the chat with that number and "
-                      "you press the call icon. WhatsApp needs the country code (+91 ...). EV never dials by itself.")
+        lay.addWidget(QLabel("Call through"))
+        self._radios = {}
+        for key, text in (("whatsapp", "1.  WhatsApp  (opens the chat with the number; press its call icon)"),
+                          ("phone", "2.  My connected phone  (it shows a call screen; tap the green button)"),
+                          ("friend", "3.  EV to EV  (free, over the internet from this computer; the person must be an EV friend and press ANSWER)")):
+            rb = QRadioButton(text)
+            self._radios[key] = rb
+            lay.addWidget(rb)
+        saved = user_prefs.get("call_route")
+        try:
+            from core import devices
+            first = "phone" if devices.connected_id() else "whatsapp"
+        except Exception:
+            first = "whatsapp"
+        self._radios[saved if saved in self._radios else first].setChecked(True)
+        info = QLabel("Pick one for this call. WhatsApp needs the country code (+91 ...). EV never dials by itself.")
         info.setWordWrap(True)
         lay.addWidget(info)
         self.note = QLabel("")
@@ -221,7 +225,7 @@ class CallDialog(QDialog):
         lay.addWidget(go)
 
     def route(self) -> str:
-        r = str(self.where.currentData() or "auto")
+        r = next((k for k, rb in self._radios.items() if rb.isChecked()), "whatsapp")
         user_prefs.set_value("call_route", r)
         return r
 
@@ -242,6 +246,10 @@ class CallDialog(QDialog):
             is_friend = bool(fr.get().find(t)) and not contacts.clean_phone(t)
         except Exception:
             is_friend = False
+        if self.route() == "friend" and not is_friend:
+            self.note.setText("EV to EV only works with an EV friend. Pick a friend from the list (add them in FRIENDS first), "
+                              "or choose WhatsApp or My connected phone for a normal number.")
+            return
         if not is_friend and not contacts.phone_for(t):
             self.note.setText(f"I don't have a number for '{t}'. Type a number with the country code, or save the contact first.")
             return

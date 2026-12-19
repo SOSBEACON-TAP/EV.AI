@@ -1228,13 +1228,13 @@ class MainWindow(QMainWindow):
         """SAVED CONTACTS: the address book (name, phone, email). CALL / WHATSAPP / EMAIL there act on the chosen person."""
         from ui.contacts_dialog import ContactsDialog
         dlg = ContactsDialog(self)
-        dlg.action.connect(lambda kind, name: (self._call_contact(name) if kind == "call" else self._open_compose(kind, name)))
+        dlg.action.connect(lambda kind, name: (self._open_call(name) if kind == "call" else self._open_compose(kind, name)))
         dlg.exec()
 
-    def _open_call(self) -> None:
-        """CALL PHONE: pick a saved contact or type a number; the call starts from this computer or from the phone."""
+    def _open_call(self, who: str = "") -> None:
+        """CALL PHONE (and CALL in saved contacts): pick a person or type a number, then one of three ways: WhatsApp, the connected phone, EV to EV."""
         from ui.contacts_dialog import CallDialog
-        dlg = CallDialog(self)
+        dlg = CallDialog(self, who=who if isinstance(who, str) else "")      # a button click passes a bool here
         if dlg.exec() == CallDialog.Accepted:
             self._call_contact(dlg.target(), dlg.route())
 
