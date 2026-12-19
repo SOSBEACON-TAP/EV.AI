@@ -25,9 +25,10 @@ class VoiceListenerThread(QThread):
     mic_error = Signal(str)
     listening_state_changed = Signal(bool)
 
-    def __init__(self, wake_word: str, parent=None):
+    def __init__(self, wake_word: str, parent=None, require_wake_word: bool = False):
         super().__init__(parent)
         self.wake_word = wake_word
+        self.require_wake_word = require_wake_word
         self._stt = SpeechToText()
         self._running = False
 
@@ -39,8 +40,7 @@ class VoiceListenerThread(QThread):
             return
 
         try:
-            threshold = self._stt.calibrate(duration=1.0)
-            self.heard_text.emit(f"(mic calibrated — sensitivity threshold: {threshold})")
+            self._stt.calibrate(duration=1.0)
         except MicrophoneUnavailableError as e:
             self.mic_error.emit(f"Microphone error during calibration: {e}")
             return
@@ -69,6 +69,8 @@ class VoiceListenerThread(QThread):
                 if matches_wake_word(text, self.wake_word):
                     command = strip_wake_word(text, self.wake_word)
                     self.wake_word_detected.emit(command)
+                elif not self.require_wake_word:
+                    self.wake_word_detected.emit(text.strip())      # voice was started on purpose: what you say is the command
         finally:
             self.listening_state_changed.emit(False)
 

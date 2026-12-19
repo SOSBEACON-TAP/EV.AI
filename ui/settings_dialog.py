@@ -261,6 +261,10 @@ class SettingsDialog(QDialog):
         self._voice_check.setChecked(user_prefs.get("voice_per_personality"))
         self._voice_check.toggled.connect(lambda on: user_prefs.set_value("voice_per_personality", on))
         root.addWidget(self._voice_check)
+        self._wake_check = WrapCheckBox("START VOICE: only obey commands that begin with \"Hey EV\" (off = whatever you say is a command)")
+        self._wake_check.setChecked(user_prefs.get("voice_wake_required"))
+        self._wake_check.toggled.connect(lambda on: user_prefs.set_value("voice_wake_required", on))
+        root.addWidget(self._wake_check)
         self._voice_combos = {}
         for key in ("professional", "friendly", "humorous"):
             row = QHBoxLayout()

@@ -1,7 +1,7 @@
 """
 ui/avatar_corner.py
 ----------------------
-The HUD button of every mode turns EV into this: the app window goes away and only the mode's face (the round avatar) stays in the corner of
+The AI BOT button of every mode turns EV into this: the app window goes away and only the mode's face (the round avatar) stays in the corner of
 the screen, always on top. It does not take the screen: you can keep working.
 
   * Press and release Ctrl on its own (not Ctrl+C and so on) -> a small command box opens next to the avatar. Type, Enter; the answer shows
@@ -47,6 +47,7 @@ def ctrl_tap_step(state: dict, ctrl_down: bool, other_down: bool, now: float, ma
 class AvatarCorner(QWidget):
     submitted = Signal(str)
     restore_requested = Signal()
+    mic_requested = Signal()
     _SIDE_MARGIN = 18
 
     def __init__(self, parent=None):
@@ -78,6 +79,14 @@ class AvatarCorner(QWidget):
         lay.addWidget(self.box, alignment=Qt.AlignRight)
         row = QHBoxLayout()
         row.addStretch(1)
+        self.mic = QPushButton("🎤")
+        self.mic.setToolTip("Voice on or off: when it is on, whatever you say is a command")
+        self.mic.setCheckable(True)
+        self.mic.setFixedSize(22, 22)
+        self.mic.setStyleSheet("QPushButton{background:rgba(255,255,255,30);color:white;border:none;border-radius:11px;}"
+                               "QPushButton:hover{background:rgba(255,255,255,70);}QPushButton:checked{background:rgba(220,60,60,200);}")
+        self.mic.clicked.connect(self.mic_requested.emit)
+        row.addWidget(self.mic)
         expand = QPushButton("⤢")
         expand.setToolTip("Bring the full app back")
         expand.setFixedSize(22, 22)
@@ -104,6 +113,9 @@ class AvatarCorner(QWidget):
 
     def set_state(self, state: AIState) -> None:
         self.core.set_state(state)
+
+    def set_mic_active(self, on: bool) -> None:
+        self.mic.setChecked(bool(on))
 
     def set_reply(self, text: str) -> None:
         text = " ".join((text or "").split())

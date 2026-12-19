@@ -51,6 +51,10 @@ class SpeechToText:
                 self._recognizer.adjust_for_ambient_noise(source, duration=duration)
         except OSError as e:
             raise MicrophoneUnavailableError(str(e)) from e
+        # A noisy moment while calibrating (or a loud mic) can give 1500+, and then normal speech never counts as speech. Keep it in a
+        # range that ordinary speech crosses, and stop it drifting upward while listening.
+        self._recognizer.energy_threshold = min(max(self._recognizer.energy_threshold, 250), 800)
+        self._recognizer.dynamic_energy_threshold = False
         return int(self._recognizer.energy_threshold)
 
     def listen_once(self, timeout: float = 4.0, phrase_time_limit: float = 6.0):

@@ -1048,8 +1048,8 @@ class MainWindow(QMainWindow):
 
     def _hud_button(self) -> "HoverButton":
         """The HUD button every mode has on the right-hand side: the app turns into the mode's avatar in the corner (Edith: her own HUD)."""
-        b = HoverButton("🖥 HUD")
-        b.setToolTip("The app goes away and this mode's avatar stays in the corner. Press Ctrl for a command box; double-click the avatar to bring the app back")
+        b = HoverButton("🤖 AI BOT")
+        b.setToolTip("AI BOT: the app goes away and this mode's avatar stays in the corner, with a mic button. Press Ctrl for a command box; double-click the avatar to bring the app back")
         b.clicked.connect(self._toggle_hud)
         return b
 
@@ -1645,6 +1645,8 @@ class MainWindow(QMainWindow):
             self._hud_overlay.set_last_reply(reply)
         if getattr(self, "_avatar", None) is not None:
             self._avatar.set_reply(reply)
+        self._last_spoken = speak_text if speak_text is not None else reply
+        self._spoke_at = time.monotonic() + 600          # "still speaking"; reset to the real end in _on_speech_finished
         self._speak(speak_text if speak_text is not None else reply)
 
     # ------------------------------------------------------------------
@@ -1661,7 +1663,7 @@ class MainWindow(QMainWindow):
             self._stop_clap_detector()  # only one thread should hold the mic at a time
             self.mic_toggle_btn.setText("🎤 STOP VOICE")
             self.mic_toggle_btn.setChecked(True)
-            self._listener_thread = VoiceListenerThread(settings.WAKE_WORD, parent=self)
+            self._listener_thread = VoiceListenerThread(settings.WAKE_WORD, parent=self, require_wake_word=bool(user_prefs.get("voice_wake_required")))
             self._listener_thread.heard_text.connect(self._on_heard_text)
             self._listener_thread.wake_word_detected.connect(self._on_wake_word_detected)
             self._listener_thread.mic_error.connect(self._on_mic_error)
@@ -1680,9 +1682,17 @@ class MainWindow(QMainWindow):
         shown = text if len(text) <= 60 else text[:57] + "…"
         self.last_heard_label.setText(f"LAST HEARD: {shown}")
 
+    @staticmethod
+    def _norm_words(t: str) -> str:
+        return " ".join("".join(c if c.isalnum() else " " for c in (t or "").lower()).split())
+
     def _on_wake_word_detected(self, command: str):
         if self._state != AIState.IDLE:
             return  # ignore new wake-ups while EV is already busy
+        heard = self._norm_words(command)
+        spoken = self._norm_words(getattr(self, "_last_spoken", ""))
+        if heard and spoken and ((len(heard.split()) >= 3 and heard in spoken) or 0 <= time.monotonic() - getattr(self, "_spoke_at", 0) < 1.2):
+            return  # that was EV's own voice coming back through the microphone
         if command:
             self.handle_user_input(command)
         else:
@@ -1699,6 +1709,8 @@ class MainWindow(QMainWindow):
         self._start_clap_detector()  # hand the mic back to clap listening
 
     def _on_listening_state_changed(self, is_listening: bool):
+        if getattr(self, "_avatar", None) is not None:
+            self._avatar.set_mic_active(is_listening)
         if is_listening:
             self.mic_status_label.setText("MIC: LISTENING")
         elif self.mic_status_label.text() != "MIC: ERROR":
@@ -2274,6 +2286,7 @@ class MainWindow(QMainWindow):
         self._then(worker, arrive, delay_ms=0 if cut_off else 250)
 
     def _on_speech_finished(self):
+        self._spoke_at = time.monotonic()
         if self._state == AIState.SPEAKING:
             self._apply_state(AIState.IDLE)
 
@@ -2819,8 +2832,10 @@ class MainWindow(QMainWindow):
                 self._avatar = AvatarCorner()
                 self._avatar.submitted.connect(self.handle_user_input)
                 self._avatar.restore_requested.connect(self._exit_corner_ui)
+                self._avatar.mic_requested.connect(self._toggle_voice)
             self._avatar.set_face(self._current_mode_name())
             self._avatar.set_state(self._state)
+            self._avatar.set_mic_active(self._listener_thread is not None and self._listener_thread.isRunning())
             self._avatar.show_in_corner()
             self.hide()
             return
