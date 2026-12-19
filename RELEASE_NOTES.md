@@ -1,3 +1,8 @@
+EV AI 1.0.56 (build 95)
+
+NEW
+- Insights now shows your phone too. A new "ON YOUR PHONE" section lists the apps used on the connected phone today and a 7-day bar chart; the phone's Insights screen likewise has a Laptop section, so you can see what you do on each gadget. Only app names and times are shared, encrypted, between the two paired devices, and only while a phone is connected. Press REFRESH PHONE to update it (EV also shares this computer's summary every 30 minutes).
+
 EV AI 1.0.55 (build 94)
 
 FIXED

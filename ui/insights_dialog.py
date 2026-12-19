@@ -103,7 +103,8 @@ class _DayBars(QWidget):
 
 
 class InsightsDialog(QDialog):
-    _report_done = Signal(dict)             # worker thread -> window (a plain QTimer from a thread never fires)
+    _report_done = Signal(dict)
+    _phone_done = Signal(object)             # worker thread -> window (a plain QTimer from a thread never fires)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -154,6 +155,19 @@ class InsightsDialog(QDialog):
         root.addWidget(self._section("LAST 7 DAYS"))
         self._week = _DayBars()
         root.addWidget(self._week, 1)
+
+        root.addWidget(self._section("ON YOUR PHONE  (what you did there, today and this week)"))
+        self._phone_note = QLabel("")
+        self._phone_note.setWordWrap(True)
+        root.addWidget(self._phone_note)
+        self._phone_today = _HBars()
+        root.addWidget(self._phone_today)
+        self._phone_week = _DayBars()
+        root.addWidget(self._phone_week)
+        self._phone_done.connect(self._on_phone)
+        self._phone_btn = QPushButton("REFRESH PHONE")
+        self._phone_btn.clicked.connect(self._load_phone)
+        root.addWidget(self._phone_btn)
 
         root.addWidget(self._section("PRIVACY"))
         self._track = WrapCheckBox("Track which app I'm using (stored only on this computer)")
@@ -213,6 +227,43 @@ class InsightsDialog(QDialog):
         self._timer.timeout.connect(self.refresh)
         self._timer.start(15000)
         self.refresh()
+        self._load_phone()
+
+    def _load_phone(self) -> None:
+        from core import devices, usage_sync
+        if not devices.connected_id():
+            self._phone_note.setText("No phone is connected. Connect it in Settings, Connected device, to see its usage here.")
+            self._phone_today.set_rows([])
+            self._phone_week.set_days([])
+            return
+        self._phone_note.setText("Asking your phone…")
+        self._phone_btn.setEnabled(False)
+
+        def work():
+            try:
+                r = usage_sync.sync_now()
+            except Exception:
+                r = None
+            self._phone_done.emit(r)
+
+        import threading
+        threading.Thread(target=work, daemon=True).start()
+
+    def _on_phone(self, data) -> None:
+        self._phone_btn.setEnabled(True)
+        days = (data or {}).get("days") or []
+        if not days:
+            self._phone_note.setText("No phone summary yet. Open EV on the phone, Insights, then press REFRESH PHONE here. "
+                                     "(It only sends app names and times.)")
+            self._phone_today.set_rows([])
+            self._phone_week.set_days([])
+            return
+        from datetime import datetime
+        when = datetime.fromtimestamp(int(data.get("ts") or 0)).strftime("%d %b %H:%M")
+        self._phone_note.setText(f"Phone summary from {when}.")
+        today = days[-1]
+        self._phone_today.set_rows([(n, float(sec), app_usage.fmt_duration(sec)) for n, sec in today.get("a", [])])
+        self._phone_week.set_days([(d["d"], float(d.get("t", 0))) for d in days])
 
     @staticmethod
     def _last_text() -> str:

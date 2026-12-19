@@ -260,6 +260,10 @@ class MainWindow(QMainWindow):
         self._report_timer.timeout.connect(self._weekly_report)
         self._report_timer.start(3600000)
         QTimer.singleShot(60000, self._weekly_report)
+        self._usage_sync_timer = QTimer(self)                  # every 30 min: share app names + times with the connected phone
+        self._usage_sync_timer.timeout.connect(self._usage_sync)
+        self._usage_sync_timer.start(1800000)
+        QTimer.singleShot(90000, self._usage_sync)
         self._sched_timer = QTimer(self)
         self._sched_timer.timeout.connect(self._run_scheduled)
         self._sched_timer.start(30000)
@@ -1296,6 +1300,12 @@ class MainWindow(QMainWindow):
             self.bridge_reply.emit(text)
         self._append_conversation("EV", "Sending…")
         threading.Thread(target=work, daemon=True).start()
+
+    def _usage_sync(self) -> None:
+        import threading
+        from core import devices, usage_sync
+        if devices.connected_id():
+            threading.Thread(target=usage_sync.push, daemon=True).start()
 
     def _weekly_report(self) -> None:
         import threading
