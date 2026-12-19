@@ -2,7 +2,8 @@ import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from core import spotify_mute as s
-assert s.is_ad(["Advertisement"]) and s.is_ad(["Spotify"]) and not s.is_ad(["Spotify Free"]) and not s.is_ad(["Spotify Premium"])
+assert s.is_ad(["Advertisement"]) and s.is_ad(["Spotify"]) and s.is_ad(["Spotify Free"]) and s.is_ad(["Spotify Premium"])      # (idle windows are told apart by "is sound playing")
+assert not s.is_ad(["Spotify Free", "Artist - Song"]) and s.is_ad(["Spotify", "Advertisement"])      # a track anywhere means music
 assert not s.is_ad(["Daft Punk - One More Time"]) and not s.is_ad([""]) and not s.is_ad([])
 state = {"titles": ["Artist - Song"], "muted": False, "log": [], "playing": True}
 def setm(on): state["muted"] = on; state["log"].append(on)

@@ -14,16 +14,18 @@ import sys
 import threading
 import time
 
-_AD_TITLES = {"advertisement", "spotify"}
-_BAD = ("free", "premium")           # "Spotify Free" / "Spotify Premium" is the idle (paused) window, not an ad
-
-
 def is_ad(titles: list[str]) -> bool:
-    for t in titles:
-        t = (t or "").strip().lower()
-        if t.startswith("advertisement") or t in _AD_TITLES and not any(b in t for b in _BAD):
-            return True
-    return False
+    """True when Spotify's window titles look like an ad (the caller also checks that audio is really playing).
+
+    Music always shows "Artist - Song". An ad shows "Advertisement", or just "Spotify" / "Spotify Free" / "Spotify Premium"
+    (the same title the idle window has, which is why the caller requires Spotify to be playing sound)."""
+    clean = [(t or "").strip().lower() for t in titles]
+    clean = [t for t in clean if t]
+    if any(t.startswith("advertisement") for t in clean):
+        return True
+    if any(" - " in t or " \u2013 " in t or " \u2014 " in t for t in clean):      # a track is showing
+        return False
+    return any(t == "spotify" or (t.startswith("spotify ") and len(t) <= 24) for t in clean)
 
 
 class AdMuter:

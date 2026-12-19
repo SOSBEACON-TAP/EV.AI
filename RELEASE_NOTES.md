@@ -4,6 +4,7 @@ FIXED
 - START VOICE: you press it, say a command, and it now runs. Before, only phrases starting with "Hey EV" counted; everything else just showed in LAST HEARD. Now whatever you say is the command ("Hey EV" in front still works). Settings > Voice has a switch to require "Hey EV" again.
 - The "(mic calibrated - sensitivity threshold: 1593)" line no longer appears in LAST HEARD, and the threshold is kept in a range ordinary speech can cross (a noisy moment while starting could set it so high that speech was never picked up).
 - EV's own spoken reply is not taken as a new command when the microphone hears it back.
+- Spotify ad mute: it now also recognises ads whose window title stays "Spotify", "Spotify Free" or "Spotify Premium" while sound is playing (before, only "Advertisement" counted), and a track title showing anywhere always means music. Spotify's audio ads themselves cannot be blocked by any ad blocker; EV mutes only Spotify while one plays. Turn it on in EV ACTIONS > AD BLOCKER.
 
 CHANGED
 - The HUD button is now AI BOT (right-hand panel of every mode). The corner avatar has a mic button: voice on or off, shown red while listening.
