@@ -184,19 +184,28 @@ class CallDialog(QDialog):
         for c in contacts.all_contacts():
             if c["phone"]:
                 self.who.addItem(c["name"] + "   " + c["phone"], c["name"])
+        try:
+            from core import friends as fr
+            for fd in fr.get().friends():
+                if fd["state"] == "friend":
+                    self.who.addItem(fd["name"] + "   (EV friend, free call from this computer)", fd["name"])
+        except Exception:
+            pass
         self.who.setCurrentIndex(-1)
-        self.who.lineEdit().setPlaceholderText("Mom, or +91 98765 43210")
+        self.who.lineEdit().setPlaceholderText("Mom, or +91 98765 43210, or an EV friend")
         lay.addWidget(self.who)
         lay.addWidget(QLabel("Call from"))
         self.where = QComboBox()
-        self.where.addItem("Automatic (Phone Link, else my phone, else WhatsApp)", "auto")
+        self.where.addItem("Automatic (EV friend over the internet, else Phone Link, my phone, WhatsApp)", "auto")
+        self.where.addItem("EV friend (free, over the internet)", "friend")
         self.where.addItem("WhatsApp (opens the chat; press its call icon)", "whatsapp")
         self.where.addItem("My phone (it shows a call screen to tap)", "phone")
         self.where.addItem("This computer's own calling program (Phone Link, Teams or Skype)", "computer")
         i = self.where.findData(user_prefs.get("call_route"))
         self.where.setCurrentIndex(max(0, i))
         lay.addWidget(self.where)
-        info = QLabel("Automatic uses Microsoft Phone Link when it is installed (the sound plays through the PC), otherwise your connected "
+        info = QLabel("An EV friend is called free over the internet from this computer (mic and speakers, no phone or WhatsApp; they press "
+                      "ANSWER in their EV AI). A normal phone number needs one of the other ways: Automatic uses Microsoft Phone Link when it is installed (the sound plays through the PC), otherwise your connected "
                       "phone (tap the green button on its call screen), otherwise WhatsApp: it opens the chat with that number and "
                       "you press the call icon. WhatsApp needs the country code (+91 ...). EV never dials by itself.")
         info.setWordWrap(True)
@@ -228,7 +237,12 @@ class CallDialog(QDialog):
         if not t:
             self.note.setText("Pick a person or type a number.")
             return
-        if not contacts.phone_for(t):
+        try:
+            from core import friends as fr
+            is_friend = bool(fr.get().find(t)) and not contacts.clean_phone(t)
+        except Exception:
+            is_friend = False
+        if not is_friend and not contacts.phone_for(t):
             self.note.setText(f"I don't have a number for '{t}'. Type a number with the country code, or save the contact first.")
             return
         self.accept()

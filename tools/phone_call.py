@@ -6,6 +6,8 @@ CALL PHONE: start a phone call to a saved contact (or a number).
 Ways to call, chosen by the "call_route" setting (default "auto"; auto tries them in this order):
   1. THIS COMPUTER, only when Microsoft Phone Link is installed (so Windows never opens some unrelated program for the call).
   2. YOUR PHONE, when the EV phone app is connected.
+  0. EV FRIEND (free, no phone, no WhatsApp): when the name is one of your EV AI friends, the call goes over the internet between the two
+     computers (mic and speakers); the friend presses ANSWER in their EV AI. This cannot reach a normal phone number.
   3. WHATSAPP: opens the chat with that number in the WhatsApp desktop app (or WhatsApp Web); press the call icon there.
 Details:
   * THIS COMPUTER: Windows opens the number in the program that handles phone links (Microsoft Phone Link once your phone is
@@ -83,8 +85,26 @@ def place_call(number: str, label: str = "", route: str = "") -> tuple[bool, str
     return False, " ".join(why), "whatsapp"
 
 
+def _friend_id(to: str) -> str | None:
+    try:
+        from core import friends as fr
+        return fr.get().find(to) if not contacts.clean_phone(to) else None
+    except Exception:
+        return None
+
+
 def call_phone(to: str, confirmed: bool = False, via: str = "") -> dict:
-    """Call a saved contact by name, or a phone number (with country code). `via` can be "computer", "phone" or "whatsapp"."""
+    """Call a saved contact by name, or a phone number (with country code). `via` can be "friend", "computer", "phone" or "whatsapp".
+    An EV friend's name is called over the internet from this computer (free); everything else follows the routes above."""
+    route = (via or user_prefs.get("call_route") or "auto").lower()
+    if route in ("auto", "friend") and _friend_id(to):
+        from tools import friend_tools
+        r = friend_tools.friend_call(to, confirmed=confirmed)
+        if "error" in r or "confirmation_required" in r:
+            return r
+        return {"status": "calling", "contact": r.get("name", to), "from": "ev friend", "note": r.get("note", "Ringing over EV AI.")}
+    if route == "friend":
+        return {"error": f"'{to}' is not one of your EV friends. Add them in EV ACTIONS, FRIENDS first (they need EV AI too)."}
     number = contacts.phone_for(to)
     if not number:
         return {"error": f"I don't have a phone number for '{to}'. Say the number with the country code, "
@@ -93,5 +113,5 @@ def call_phone(to: str, confirmed: bool = False, via: str = "") -> dict:
     if not confirmed and user_prefs.get("confirm_before_sending"):
         return {"confirmation_required": True,
                 "message": f"This will start a call to {name or number}. Ask the user to confirm first."}
-    ok, msg, route = place_call(number, name, via if via in ("computer", "phone", "whatsapp") else "")
+    ok, msg, route = place_call(number, name, via if via in ("computer", "phone", "whatsapp", "friend") else "")
     return {"status": "calling", "contact": name or number, "from": route, "note": msg} if ok else {"error": msg}
