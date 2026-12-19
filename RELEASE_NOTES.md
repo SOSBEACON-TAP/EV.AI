@@ -1,3 +1,8 @@
+EV AI 1.0.55 (build 93)
+
+CHANGED
+- The parent report is clearer and has no links. Websites are written as names (YouTube, WhatsApp Web, Google Meet, Google Docs) instead of web addresses, so phone mail apps no longer turn them into blue links. Each day shows its total with "Apps:" and "Websites:" on their own lines, section titles stand out, and Windows background items (Searchhost, Applicationframehost and similar) are left out. "Gethelp" now reads "Get Help".
+
 EV AI 1.0.54 (build 92)
 
 FIXED

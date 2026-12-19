@@ -31,6 +31,53 @@ def _range_text(period: str) -> str:
     return f(end) if days == 1 else f"{f(start)} to {f(end)}"
 
 
+# Website and app names are written the way people say them, never as web addresses: mail apps turn anything that looks like an
+# address (docs.google.com) into a blue link, and the report should read as plain words.
+_SITES = {"youtube.com": "YouTube", "web.whatsapp.com": "WhatsApp Web", "whatsapp.com": "WhatsApp", "meet.google.com": "Google Meet",
+          "docs.google.com": "Google Docs", "drive.google.com": "Google Drive", "mail.google.com": "Gmail", "google.com": "Google",
+          "classroom.google.com": "Google Classroom", "instagram.com": "Instagram", "facebook.com": "Facebook", "x.com": "X",
+          "twitter.com": "X", "reddit.com": "Reddit", "wikipedia.org": "Wikipedia", "en.wikipedia.org": "Wikipedia",
+          "github.com": "GitHub", "chatgpt.com": "ChatGPT", "claude.ai": "Claude", "netflix.com": "Netflix",
+          "open.spotify.com": "Spotify Web", "amazon.in": "Amazon", "amazon.com": "Amazon", "linkedin.com": "LinkedIn",
+          "discord.com": "Discord", "zoom.us": "Zoom", "teams.microsoft.com": "Microsoft Teams", "stackoverflow.com": "Stack Overflow"}
+_TLDS = {"com", "org", "net", "in", "co", "io", "ai", "us", "uk", "edu", "gov", "app", "dev", "tv", "me", "info", "tech"}
+_SYSTEM_APPS = {"searchhost", "applicationframehost", "shellexperiencehost", "startmenuexperiencehost", "textinputhost", "lockapp",
+                "systemsettings", "runtimebroker", "taskhostw", "dwm", "explorer.exe_"}
+_APP_NAMES = {"gethelp": "Get Help", "snippingtool": "Snipping Tool", "msedge": "Microsoft Edge", "wincompose": "WinCompose"}
+
+
+def site_name(host: str) -> str:
+    """'web.whatsapp.com' -> 'WhatsApp Web'; unknown hosts lose the address dots: 'news.example.com' -> 'news example'."""
+    h = (host or "").strip().lower()
+    h = h[4:] if h.startswith("www.") else h
+    if h in _SITES:
+        return _SITES[h]
+    parts = h.split(".")
+    while len(parts) > 1 and parts[-1] in _TLDS:
+        parts.pop()
+    if len(parts) > 1 and parts[-1] in {"co", "ac", "gov"}:
+        parts.pop()
+    return " ".join(parts).title() or h
+
+
+def app_name(name: str) -> str | None:
+    """A readable app name, or None for Windows plumbing that is not something the person used."""
+    n = (name or "").strip()
+    low = n.lower().replace(" ", "")
+    if not n or low in _SYSTEM_APPS:
+        return None
+    return _APP_NAMES.get(low, n)
+
+
+def _apps(pairs) -> list[str]:
+    out = []
+    for a, t in pairs:
+        nm = app_name(a)
+        if nm:
+            out.append(f"{nm} {app_usage.fmt_duration(t)}")
+    return out
+
+
 def _daily(period: str) -> list[dict]:
     """What was done on each day of the week or month report: apps and websites with times, so the report shows what happened and not only how long."""
     n = {"week": 7, "month": 30}.get(period)
@@ -42,48 +89,51 @@ def _daily(period: str) -> list[dict]:
             label = datetime.fromisoformat(day).strftime("%a %d %b")
         except ValueError:
             label = day
-        d = app_usage.day_detail(day, 4 if n <= 7 else 3, 3 if n <= 7 else 2)
-        out.append({"label": label, "total": app_usage.fmt_duration(secs),
-                    "apps": [f"{a} {app_usage.fmt_duration(t)}" for a, t in d["apps"]],
-                    "sites": [f"{h} {app_usage.fmt_duration(t)}" for h, t in d["sites"]], "active": secs > 0 or bool(d["sites"])})
+        d = app_usage.day_detail(day, 6 if n <= 7 else 4, 4 if n <= 7 else 3)
+        out.append({"label": label, "total": app_usage.fmt_duration(secs), "apps": _apps(d["apps"])[: 4 if n <= 7 else 3],
+                    "sites": [f"{site_name(h)} {app_usage.fmt_duration(t)}" for h, t in d["sites"]], "active": secs > 0 or bool(d["sites"])})
     return out
 
 
 def build_full(period: str = "week") -> tuple[str, str, str]:
-    """(subject, plain-text body, HTML body) for `period` (today, yesterday, week, month)."""
+    """(subject, plain-text body, HTML body) for `period` (today, yesterday, week, month). No web addresses anywhere, so nothing becomes a link."""
     s = app_usage.get_usage_summary(period)
     label = _LABEL.get(period, period)
     when = _range_text(period)
-    title = f"EV AI usage report for {label} ({when})"
-    text = [title, ""]
+    text = [f"EV AI USAGE REPORT", f"{label.capitalize()} ({when})", ""]
     rows: list[tuple[str, list[str]]] = []
     daily_html: list[dict] = []
     if "error" in s or s.get("message"):
         text.append(s.get("error") or s.get("message"))
     else:
-        text.append(f"Total time on this computer: {s['total']}")
+        text += [f"TOTAL TIME ON THIS COMPUTER: {s['total']}"]
         daily = _daily(period)
         if daily:
-            text += ["", "What was done each day:"]
+            text += ["", "DAY BY DAY", "----------"]
             for d in daily:
                 if not d["active"]:
-                    text.append(f"  {d['label']}: nothing recorded"); continue
-                text.append(f"  {d['label']}: {d['total']}")
+                    text.append(f"{d['label']}: nothing recorded"); continue
+                text.append(f"{d['label']}: {d['total']}")
                 if d["apps"]:
-                    text.append("      apps: " + ", ".join(d["apps"]))
+                    text.append("   Apps: " + ", ".join(d["apps"]))
                 if d["sites"]:
-                    text.append("      websites: " + ", ".join(d["sites"]))
+                    text.append("   Websites: " + ", ".join(d["sites"]))
             daily_html = daily
         top = s.get("top_apps") or s.get("apps") or []
-        if top:
-            items = [f"{a.get('app', a.get('name', ''))}: {a.get('time', '')}" for a in top[:8]]
-            text += ["", "Most used apps:"] + [f"  - {x}" for x in items]; rows.append(("Most used apps", items))
+        items = []
+        for a in top:
+            nm = app_name(a.get("app", a.get("name", "")))
+            if nm:
+                items.append(f"{nm}: {a.get('time', '')}")
+        items = items[:6]
+        if items:
+            text += ["", "MOST USED APPS", "--------------"] + [f"  - {x}" for x in items]; rows.append(("Most used apps", items))
         if s.get("by_category"):
             items = [f"{c}: {t}" for c, t in s["by_category"].items()]
-            text += ["", "By kind of use:"] + [f"  - {x}" for x in items]; rows.append(("By kind of use", items))
+            text += ["", "BY KIND OF USE", "--------------"] + [f"  - {x}" for x in items]; rows.append(("By kind of use", items))
         if s.get("top_websites_in_chrome"):
-            items = [f"{w['site']}: {w['time']}" for w in s["top_websites_in_chrome"]]
-            text += ["", "Websites in Chrome:"] + [f"  - {x}" for x in items]; rows.append(("Websites in Chrome", items))
+            items = [f"{site_name(w['site'])}: {w['time']}" for w in s["top_websites_in_chrome"]]
+            text += ["", "WEBSITES IN CHROME", "------------------"] + [f"  - {x}" for x in items]; rows.append(("Websites in Chrome", items))
     foot = ("This report was sent from EV AI on the computer it describes, to the address set in its Insights window. "
             "It lists only app names, website names and times. It does not include what was typed, read or watched.")
     text += ["", foot]
@@ -95,17 +145,17 @@ def build_full(period: str = "week") -> tuple[str, str, str]:
     else:
         h.append(f'<p style="font-size:18px;margin:0 0 12px"><b>Total time on this computer: {e(str(s["total"]))}</b></p>')
         if daily_html:
-            h.append('<h3 style="margin:14px 0 4px;font-size:14px">What was done each day</h3>')
+            h.append('<h3 style="margin:16px 0 6px;font-size:14px;border-bottom:1px solid #ccd;padding-bottom:3px">Day by day</h3>')
             for d in daily_html:
                 if not d["active"]:
                     h.append(f'<p style="margin:6px 0;color:#889"><b>{e(d["label"])}</b>: nothing recorded</p>'); continue
-                h.append(f'<p style="margin:8px 0 0"><b>{e(d["label"])}</b>: {e(d["total"])}</p>'
-                         '<ul style="margin:2px 0 0;padding-left:18px">'
-                         + (f'<li>Apps: {e(", ".join(d["apps"]))}</li>' if d["apps"] else "")
-                         + (f'<li>Websites: {e(", ".join(d["sites"]))}</li>' if d["sites"] else "") + "</ul>")
+                h.append(f'<p style="margin:10px 0 2px"><b>{e(d["label"])}</b> &nbsp;&middot;&nbsp; {e(d["total"])}</p>'
+                         '<div style="margin:0 0 4px 12px;line-height:1.5">'
+                         + (f'<div><span style="color:#667">Apps:</span> {e(", ".join(d["apps"]))}</div>' if d["apps"] else "")
+                         + (f'<div><span style="color:#667">Websites:</span> {e(", ".join(d["sites"]))}</div>' if d["sites"] else "") + "</div>")
         for head, items in rows:
-            h.append(f'<h3 style="margin:14px 0 4px;font-size:14px">{e(head)}</h3><ul style="margin:0;padding-left:18px">'
-                     + "".join(f"<li>{e(x)}</li>" for x in items) + "</ul>")
+            h.append(f'<h3 style="margin:16px 0 6px;font-size:14px;border-bottom:1px solid #ccd;padding-bottom:3px">{e(head)}</h3>'
+                     '<ul style="margin:0;padding-left:18px;line-height:1.5">' + "".join(f"<li>{e(x)}</li>" for x in items) + "</ul>")
     h.append(f'<p style="color:#778;font-size:12px;margin-top:18px">{e(foot)}</p></div>')
     return f"EV AI usage report: {label} ({when})", "\n".join(text), "".join(h)
 
