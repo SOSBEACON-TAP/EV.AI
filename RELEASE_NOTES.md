@@ -1,5 +1,8 @@
 EV AI 1.0.57 (build 96)
 
+REMOVED
+- The hover sound is gone: the Settings option "Play a soft sound when hovering buttons" and the sound itself. Buttons still glow when you point at them.
+
 FIXED
 - MESSAGE MY PHONE now sends just a message. Before, the phone rang like an incoming call. It now appears as a normal notification (needs the phone app 1.0.13 or newer; older versions still show the old call screen). The shutdown alert is a plain message too. Only Find my phone and calls ring.
 

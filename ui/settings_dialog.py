@@ -39,7 +39,6 @@ from core.pycache_cleaner import clear_pycache
 from ui.wrapcheck import WrapCheckBox
 from ui.accounts_dialog import AccountsDialog, _TaskWorker
 from ui.adblock_dialog import AdBlockDialog
-from ui.widgets import set_hover_sound_enabled
 from app_version import BUILD as _BUILD
 from ui.gesture_guide import GUIDE_HTML, GestureGuide
 from core.personality import PERSONALITIES
@@ -607,11 +606,6 @@ class SettingsDialog(QDialog):
         self._hotkey_check.toggled.connect(self._on_hotkey_toggled)
         root.addWidget(self._hotkey_check)
 
-        self._hover_check = QCheckBox("Play a soft sound when hovering buttons")
-        self._hover_check.setChecked(user_prefs.get("hover_sound"))
-        self._hover_check.toggled.connect(self._on_hover_sound)
-        root.addWidget(self._hover_check)
-
         self._offline_check = WrapCheckBox("Handle simple commands without the AI (faster, works offline)")
         self._offline_check.setChecked(user_prefs.get("offline_first"))
         self._offline_check.toggled.connect(lambda on: user_prefs.set_value("offline_first", on))
@@ -851,9 +845,6 @@ class SettingsDialog(QDialog):
             apply_theme(QApplication.instance(), self._saved_theme)
         super().done(result)
 
-    def _on_hover_sound(self, enabled: bool) -> None:
-        user_prefs.set_value("hover_sound", enabled)
-        set_hover_sound_enabled(enabled)
 
     # -- profiles --------------------------------------------------------------
     def _on_profile_selected(self) -> None:
@@ -874,7 +865,7 @@ class SettingsDialog(QDialog):
             self._speak_check: "speak_replies", self._transitions_check: "mode_transitions",
             self._top_check: "always_on_top",
             self._tray_check: "minimize_to_tray", self._start_tray_check: "start_in_tray",
-            self._hotkey_check: "global_hotkey", self._hover_check: "hover_sound",
+            self._hotkey_check: "global_hotkey",
             self._offline_check: "offline_first", self._briefing_check: "briefing_on_start",
             self._auto_update_check: "auto_check_updates",
             self._confirm_send_check: "confirm_before_sending",
@@ -933,7 +924,6 @@ class SettingsDialog(QDialog):
         apply_theme(QApplication.instance(), theme)
         self.setStyleSheet(dialog_stylesheet(theme))
 
-        set_hover_sound_enabled(user_prefs.get("hover_sound"))
         sys.dont_write_bytecode = user_prefs.get("auto_clear_pycache")
         index = self._profile_combo.findText(user_prefs.get("profile"))
         self._profile_combo.blockSignals(True)
