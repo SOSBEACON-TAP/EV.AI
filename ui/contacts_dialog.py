@@ -189,15 +189,16 @@ class CallDialog(QDialog):
         lay.addWidget(self.who)
         lay.addWidget(QLabel("Call from"))
         self.where = QComboBox()
-        self.where.addItem("Automatic (this computer if it can, else my phone)", "auto")
-        self.where.addItem("This computer (Phone Link, Teams or Skype)", "computer")
+        self.where.addItem("Automatic (Phone Link, else my phone, else WhatsApp)", "auto")
+        self.where.addItem("WhatsApp (opens the chat; press its call icon)", "whatsapp")
         self.where.addItem("My phone (it shows a call screen to tap)", "phone")
+        self.where.addItem("This computer's own calling program (Phone Link, Teams or Skype)", "computer")
         i = self.where.findData(user_prefs.get("call_route"))
         self.where.setCurrentIndex(max(0, i))
         lay.addWidget(self.where)
-        info = QLabel("From this computer, Windows opens your calling app with the number ready and the sound plays through the PC "
-                      "(install Microsoft Phone Link and pair your phone once). From the phone, tap the green button on the call "
-                      "screen. EV never dials by itself.")
+        info = QLabel("Automatic uses Microsoft Phone Link when it is installed (the sound plays through the PC), otherwise your connected "
+                      "phone (tap the green button on its call screen), otherwise WhatsApp: it opens the chat with that number and "
+                      "you press the call icon. WhatsApp needs the country code (+91 ...). EV never dials by itself.")
         info.setWordWrap(True)
         lay.addWidget(info)
         self.note = QLabel("")

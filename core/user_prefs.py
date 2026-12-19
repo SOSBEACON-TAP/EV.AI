@@ -35,7 +35,7 @@ DEFAULTS = {
     "context_aware": False,       # look at which program is in front and offer help now and then (off until you turn it on)
     "compute_scopes": {},        # Compute: what the phone may do (a scope set to false is refused); empty = everything allowed
     "call_service": "https://meet.jit.si",   # Friends: the video-call website that call rooms are opened on
-    "call_route": "auto",        # Call phone: auto (this computer when it can, else the phone) | computer | phone
+    "call_route": "auto",        # Call phone: auto (Phone Link if installed, else the phone, else WhatsApp) | computer | phone | whatsapp
     "compute_minutes": 30,       # Compute: how long one allowed session lasts
     "trust_level": "balanced",   # careful | balanced | trusting: how much EV may do without asking (EV BRAIN)
     "tars_humor": 75,            # Tars mode: how funny (percent)

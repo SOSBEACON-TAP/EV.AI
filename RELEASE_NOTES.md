@@ -1,3 +1,9 @@
+EV AI 1.0.56 (build 94)
+
+FIXED
+- CALL PHONE no longer opens some unrelated program. Automatic now uses Microsoft Phone Link only when it is really installed, then your connected EV phone, and otherwise WhatsApp: it opens the chat with that number (the WhatsApp app, or WhatsApp Web) and you press the call icon at the top. Before, any program that had claimed phone links (Teams, Skype, the Store's "get an app" box) was opened instead.
+- New choice in the call window: "WhatsApp (opens the chat; press its call icon)". WhatsApp needs the number with the country code (+91 ...). If an earlier choice was saved as "This computer's own calling program", pick Automatic or WhatsApp.
+
 EV AI 1.0.55 (build 93)
 
 CHANGED

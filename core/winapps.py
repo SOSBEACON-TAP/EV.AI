@@ -104,6 +104,18 @@ def whatsapp_desktop_installed(refresh: bool = False) -> bool:
     return found
 
 
+def phone_link_installed(refresh: bool = False) -> bool:
+    """True when Microsoft Phone Link (Your Phone) is installed. Other programs can claim tel: links too (Teams, Skype, the Store's
+    "get an app" box), which is why EV only uses tel: on its own when Phone Link itself is there."""
+    if not refresh and "phonelink" in _cache:
+        return _cache["phonelink"]
+    found = False
+    if sys.platform == "win32":
+        found = _registry_has_package("yourphone") or _registry_has_package("phonelink") or _powershell_has_package("yourphone")
+    _cache["phonelink"] = found
+    return found
+
+
 def computer_calling_available(refresh: bool = False) -> bool:
     """True when this PC can place a phone call by itself: something is registered for tel: links (Phone Link,
     Teams, Skype ...) or the Phone Link app (Microsoft.YourPhone) is installed."""
