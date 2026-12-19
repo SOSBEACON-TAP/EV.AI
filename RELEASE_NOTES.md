@@ -1,3 +1,8 @@
+EV AI 1.0.58 (build 97)
+
+CHANGED
+- Closing the window now hides EV AI in the system tray by default, so it keeps running (voice, reminders, phone sync). Use Quit from the tray icon to exit. You can turn it off in Settings; a choice you already saved is kept.
+
 EV AI 1.0.57 (build 96)
 
 REMOVED

@@ -22,7 +22,7 @@ DEFAULTS = {
     "speak_replies": True,       # read replies aloud (TTS)
     "always_on_top": False,      # keep the main window above other apps
     "auto_clear_pycache": True,  # no __pycache__ folders left behind
-    "minimize_to_tray": False,   # closing the window hides to the system tray
+    "minimize_to_tray": True,    # closing the window hides to the system tray
     "global_hotkey": True,       # Ctrl+Alt+E shows/hides EV from anywhere
     "briefing_on_start": False,  # read out a morning briefing when EV opens
     "offline_first": False,      # answer simple commands locally before asking the AI
