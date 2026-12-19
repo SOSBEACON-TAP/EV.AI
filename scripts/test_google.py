@@ -69,6 +69,8 @@ assert g.disconnect() and not g.connected()
 # --- call routing
 from core import devices, winapps
 phone_call.winapps.computer_calling_available = lambda refresh=False: True
+phone_call.winapps.phone_link_installed = lambda: True
+devices.connected_id = lambda: "ABCDE12345"
 opened = []
 import os as _os
 _os.startfile = lambda x: opened.append(x)
@@ -76,11 +78,14 @@ sys.platform  # linux: computer route refuses
 ok, m, route = phone_call.place_call("+911234567890", "Mom", "computer"); assert not ok and route == "computer"
 sent = []
 devices.call_via_phone = lambda n, l="": (sent.append(n) or (True, "ringing"))
-ok, m, route = phone_call.place_call("+911234567890", "Mom", "auto"); assert ok and route == "phone" and sent  # no Windows here: falls back to phone
+phone_call.winapps.phone_link_installed = lambda: False
+ok, m, route = phone_call.place_call("+911234567890", "Mom", "auto"); assert ok and route == "phone" and sent  # no Phone Link: the connected phone
+phone_call.winapps.phone_link_installed = lambda: True
 ok, m, route = phone_call.place_call("+911234567890", "Mom", "phone"); assert ok and route == "phone"
 phone_call.sys.platform = "win32"
 ok, m, route = phone_call.place_call("+911234567890", "Mom", "auto"); assert ok and route == "computer" and opened == ["tel:+911234567890"], (ok, m, route, opened)
 phone_call.winapps.computer_calling_available = lambda refresh=False: False
+phone_call.winapps.phone_link_installed = lambda: False
 sent.clear(); ok, m, route = phone_call.place_call("+911234567890", "Mom", "auto"); assert route == "phone" and sent
 # --- built-in key, account chooser and sending mail
 import core.google_account as G
@@ -103,7 +108,7 @@ r = G.send_mail("mom@x.com", "Weekly", "hello parent")
 assert r["status"] == "sent" and sent_raw[0][1] == G._GMAIL_SEND
 import base64, email
 msg = email.message_from_bytes(base64.urlsafe_b64decode(sent_raw[0][2]["raw"]))
-assert msg["To"] == "mom@x.com" and msg["Subject"] == "Weekly" and msg["From"] == "ev.ai.official.25@gmail.com" and "hello parent" in msg.get_payload()
+assert msg["To"] == "mom@x.com" and msg["Subject"] == "Weekly" and "ev.ai.official.25@gmail.com" in msg["From"] and "hello parent" in msg.get_payload()
 G._store({"refresh_token": "R", "scope": "openid"})                                  # signed in before send permission existed
 try: G.send_mail("a@b.com", "s", "b"); assert False
 except G.GoogleError as e: assert "sign in again" in str(e)
