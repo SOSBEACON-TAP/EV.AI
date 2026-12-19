@@ -68,38 +68,73 @@ def _spotify_pids() -> set[int]:
     return {p.pid for p in psutil.process_iter(["name"]) if (p.info.get("name") or "").lower() == "spotify.exe"}
 
 
-def _titles() -> list[str]:
-    """Titles of Spotify's visible windows."""
+_last_error = ""
+
+
+def _windows() -> list[tuple[str, bool]]:
+    """[(title, visible)] for every top-level window of Spotify, hidden ones included (Spotify minimized to the tray has no visible window,
+    but its title still changes with the track or the ad)."""
     import ctypes
     from ctypes import wintypes
     pids = _spotify_pids()
     if not pids:
         return []
     user32 = ctypes.windll.user32
-    out: list[str] = []
+    out: list[tuple[str, bool]] = []
     proc = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
 
     def cb(hwnd, _):
         pid = wintypes.DWORD()
         user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
-        if pid.value in pids and user32.IsWindowVisible(hwnd):
+        if pid.value in pids:
             n = user32.GetWindowTextLengthW(hwnd)
             if n:
                 buf = ctypes.create_unicode_buffer(n + 1)
                 user32.GetWindowTextW(hwnd, buf, n + 1)
-                out.append(buf.value)
+                out.append((buf.value, bool(user32.IsWindowVisible(hwnd))))
         return True
     user32.EnumWindows(proc(cb), 0)
-    return out or [" "]                     # running but no titled window: treat as "running, not an ad"
+    return out
+
+
+_NOISE = ("default ime", "msctfime", "gdi+ window", "chrome legacy window", "chrome_systemmessagewindow")
+
+
+def _titles() -> list[str]:
+    """Spotify's window titles. A hidden window only counts when it shows a track or "Advertisement"; a bare "Spotify" on a hidden
+    window is just its idle name and says nothing."""
+    out = []
+    for t, visible in _windows():
+        low = t.strip().lower()
+        if not low or low in _NOISE:
+            continue
+        if visible or " - " in low or " \u2013 " in low or low.startswith("advertisement"):
+            out.append(t)
+    return out or [" "]                     # running but nothing readable: treat as "running, not an ad"
 
 
 def _sessions():
+    """Spotify's audio sessions. One session that cannot be read (access denied, process gone) must not hide the others."""
     from pycaw.pycaw import AudioUtilities
-    return [s for s in AudioUtilities.GetAllSessions() if s.Process and s.Process.name().lower() == "spotify.exe"]
+    found = []
+    for s in AudioUtilities.GetAllSessions():
+        try:
+            name = (s.Process.name() if s.Process else "") or ""
+        except Exception:
+            name = ""
+        if not name:
+            try:
+                name = (s.DisplayName or "")
+            except Exception:
+                name = ""
+        if name.lower().replace(".exe", "") == "spotify":
+            found.append(s)
+    return found
 
 
 def _is_muted() -> bool:
-    return any(s.SimpleAudioVolume.GetMute() for s in _sessions())
+    ss = _sessions()
+    return bool(ss) and all(s.SimpleAudioVolume.GetMute() for s in ss)
 
 
 def _set_mute(on: bool) -> None:
@@ -130,7 +165,13 @@ def diagnose() -> str:
         return f"Could not read Spotify's windows: {e}"
     if not titles:
         return "Spotify is not running (no spotify.exe found)."
-    lines.append("Spotify window titles: " + " | ".join(repr(t) for t in titles))
+    try:
+        lines.append("All Spotify windows (title, visible): " + " | ".join(repr(w) for w in _windows()))
+    except Exception:
+        pass
+    lines.append("Titles EV reads: " + " | ".join(repr(t) for t in titles))
+    if _last_error:
+        lines.append("Last watcher error: " + _last_error)
     try:
         ss = _sessions()
         lines.append(f"Spotify audio sessions: {len(ss)}, states: {[s.State for s in ss]}, muted: {_is_muted()}")
@@ -146,6 +187,7 @@ _stop = threading.Event()
 
 
 def _loop() -> None:
+    global _last_error
     import comtypes
     comtypes.CoInitialize()
     m = AdMuter(_titles, _is_muted, _set_mute, _playing)
@@ -153,7 +195,8 @@ def _loop() -> None:
         while not _stop.wait(1.0):
             try:
                 m.tick()
-            except Exception:
+            except Exception as e:
+                _last_error = f"{type(e).__name__}: {e}"      # shown by CHECK SPOTIFY NOW
                 pass                         # Spotify closed mid-check, or audio device changed: try again next second
     finally:
         m.release()

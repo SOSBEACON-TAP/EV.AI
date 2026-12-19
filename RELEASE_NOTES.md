@@ -1,5 +1,8 @@
 EV AI 1.0.58 (build 97)
 
+FIXED
+- Spotify ad mute (Windows app): it now also works when Spotify is minimized to the tray (before, a hidden window meant EV saw nothing), and one unreadable Spotify audio session no longer stops the mute. CHECK SPOTIFY NOW now lists every Spotify window and the watcher's last error, so if an ad still gets through you can paste me that text.
+
 CHANGED
 - Closing the window now hides EV AI in the system tray by default, so it keeps running (voice, reminders, phone sync). Use Quit from the tray icon to exit. You can turn it off in Settings; a choice you already saved is kept.
 
