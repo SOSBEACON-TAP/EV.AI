@@ -166,11 +166,17 @@ def build(period: str = "week") -> tuple[str, str]:
     return sub, text
 
 
-def send(period: str = "week") -> dict:
-    to = (user_prefs.get("parent_email") or "").strip()
-    if not valid(to):
-        return {"error": "Type the parent's email address in Insights first."}
-    subject, body, html = build_full(period)
+def recipients() -> list[str]:
+    """The main address plus the optional second one (no duplicates, invalid ones skipped)."""
+    out: list[str] = []
+    for key in ("parent_email", "parent_email2"):
+        a = (user_prefs.get(key) or "").strip()
+        if valid(a) and a.lower() not in [x.lower() for x in out]:
+            out.append(a)
+    return out
+
+
+def _send_one(to: str, subject: str, body: str, html: str) -> dict:
     r = None
     from core import google_account as g
     if g.connected() and g.has_scope("gmail.send"):       # sent from the signed-in Google account, no password needed
@@ -182,8 +188,21 @@ def send(period: str = "week") -> dict:
         from tools import mailer
         r2 = mailer.send_email(to, subject, body, confirmed=True)
         r = r2 if r is None or "error" not in r2 else r        # fall back to the email account in Settings
-    r = dict(r)
-    if "error" not in r:
+    return dict(r)
+
+
+def send(period: str = "week") -> dict:
+    to = (user_prefs.get("parent_email") or "").strip()
+    if not valid(to):
+        return {"error": "Type the parent's email address in Insights first."}
+    subject, body, html = build_full(period)
+    results = {a: _send_one(a, subject, body, html) for a in recipients()}
+    first = results.get(to) or next(iter(results.values()))
+    r = dict(first)
+    failed = [a for a, x in results.items() if "error" in x]
+    if "error" not in first and failed:
+        r["warning"] = "Could not send to: " + ", ".join(failed)
+    if "error" not in first:
         user_prefs.set_value("parent_email", to)                       # remembered for next time
         user_prefs.set_value("parent_report_last", datetime.now().isoformat(timespec="minutes"))
         user_prefs.set_value("parent_report_weekly", True)             # after the first report, one goes out every week

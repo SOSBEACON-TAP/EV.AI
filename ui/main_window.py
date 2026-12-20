@@ -465,17 +465,20 @@ class MainWindow(QMainWindow):
         pct = int(user_prefs.get("window_opacity"))
         self.setWindowOpacity(max(0.6, min(1.0, pct / 100.0)))
 
+    def _set_focus_button(self, on: bool) -> None:
+        """While Focus is on the button is the way out: it reads TURN FOCUS OFF."""
+        self.focus_toggle_btn.setText("⏹ TURN FOCUS OFF" if on else "🎯 FOCUS MODE")
+        self.focus_toggle_btn.setChecked(on)
+
     def _toggle_focus_mode(self) -> None:
         if self._focus.running:
             self._focus.stop()
-            self.focus_toggle_btn.setText("🎯 FOCUS: OFF")
-            self.focus_toggle_btn.setChecked(False)
+            self._set_focus_button(False)
             if AI_AVAILABLE and Mode is not None:
                 self._set_mode(Mode.NORMAL)
             self._append_conversation("EV", "(Focus Mode off.)")
             return
-        self.focus_toggle_btn.setText("🎯 FOCUS: ON")
-        self.focus_toggle_btn.setChecked(True)
+        self._set_focus_button(True)
         if AI_AVAILABLE and Mode is not None:
             self._set_mode(Mode.STUDY)       # the quiet corner mode, now called Focus
         chain = str(user_prefs.get("focus_chain")).strip().lower()
@@ -846,7 +849,7 @@ class MainWindow(QMainWindow):
         tool_grid.addWidget(self.song_toggle_btn, 1, 0)
 
         # Focus Mode: study profile + your Quick Action + distraction blocking.
-        self.focus_toggle_btn = HoverButton("🎯 FOCUS: OFF")
+        self.focus_toggle_btn = HoverButton("🎯 FOCUS MODE")
         self.focus_toggle_btn.setCheckable(True)
         self.focus_toggle_btn.clicked.connect(self._toggle_focus_mode)
         self.focus_toggle_btn.setMinimumHeight(30)
@@ -2763,6 +2766,9 @@ class MainWindow(QMainWindow):
         for m, btn in self._mode_buttons.items():
             btn.setChecked(m == mode)
         self._current_mode = mode
+        if self._focus.running and mode != getattr(Mode, "STUDY", None):
+            self._focus.stop()                # picking another mode ends Focus: the button must follow
+            self._set_focus_button(False)
         self._append_conversation("EV", f"({mode.label} mode on)")
         self._sync_corner_ui()
 

@@ -14,7 +14,9 @@ defaults.
 """
 
 import json
+import os
 import sys
+import time
 from pathlib import Path
 
 DEFAULTS = {
@@ -87,6 +89,7 @@ DEFAULTS = {
     "mail_relay_ok": False,            # the user agreed to send email through EV's shared mail service
     "mail_relay_url": "",              # address of that service (blank = the built-in one)
     "parent_email": "",                # Insights: where SEND REPORT goes (typed in by the user)
+    "parent_email2": "",               # Insights: an optional second address that gets the same report
     "parent_report_weekly": True,      # send the week report automatically every 7 days once an address is saved
     "parent_report_last": "",
     "parent_report_period": "week",   # what SEND REPORT NOW covers: today, yesterday, week or month
@@ -119,16 +122,41 @@ def _path() -> Path:
     return _root() / "data" / "user_prefs.json"
 
 
+def _backup_path() -> Path:
+    return _path().with_name("user_prefs.bak.json")
+
+
+def _read_stored():
+    """The saved settings as a dict, or None when nothing readable exists. Falls back to the backup copy."""
+    for path in (_path(), _backup_path()):
+        for _ in range(3):                       # antivirus / an update can hold the file for a moment
+            try:
+                stored = json.loads(path.read_text(encoding="utf-8"))
+                if isinstance(stored, dict):
+                    return stored
+                break
+            except FileNotFoundError:
+                break
+            except (OSError, ValueError):
+                time.sleep(0.05)
+    return None
+
+
+def _fits(value, default) -> bool:
+    if isinstance(default, bool):
+        return isinstance(value, bool)
+    if isinstance(default, float):               # 1 saved for 1.0 is still a number
+        return isinstance(value, (int, float)) and not isinstance(value, bool)
+    return isinstance(value, type(default)) and not isinstance(value, bool)
+
+
 def load() -> dict:
     prefs = dict(DEFAULTS)
-    try:
-        stored = json.loads(_path().read_text(encoding="utf-8"))
-        if isinstance(stored, dict):
-            for key in DEFAULTS:
-                if key in stored and isinstance(stored[key], type(DEFAULTS[key])):
-                    prefs[key] = stored[key]
-    except (OSError, ValueError):
-        pass
+    stored = _read_stored()
+    if stored:
+        for key, default in DEFAULTS.items():
+            if key in stored and _fits(stored[key], default):
+                prefs[key] = float(stored[key]) if isinstance(default, float) else stored[key]
     return prefs
 
 
@@ -139,11 +167,27 @@ def get(key: str):
 def set_value(key: str, value) -> None:
     if key not in DEFAULTS:
         raise KeyError(key)
+    stored = _read_stored()
+    path = _path()
+    if stored is None and path.exists():
+        try:                                     # corrupt (not just busy): keep it aside and start a fresh file
+            os.replace(path, path.with_name("user_prefs.corrupt.json"))
+        except OSError:
+            print("[EV AI] Settings file busy right now; not overwriting it.")
+            return                               # never replace real settings with defaults
     prefs = load()
     prefs[key] = value
+    data = dict(stored or {})                    # keep keys this version doesn't know (newer/older builds)
+    data.update(prefs)
     try:
-        path = _path()
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(prefs, indent=2), encoding="utf-8")
+        if path.exists():
+            try:
+                _backup_path().write_bytes(path.read_bytes())
+            except OSError:
+                pass
+        tmp = path.with_name("user_prefs.tmp")
+        tmp.write_text(json.dumps(data, indent=2), encoding="utf-8")
+        os.replace(tmp, path)                    # atomic: a crash can't leave half a file
     except OSError as e:
         print(f"[EV AI] Couldn't save preferences: {e}")

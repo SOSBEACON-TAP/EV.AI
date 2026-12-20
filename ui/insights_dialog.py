@@ -205,6 +205,11 @@ class InsightsDialog(QDialog):
         self._report_done.connect(self._on_report_done)
         pr.addWidget(self._send_btn)
         root.addLayout(pr)
+        self._parent2 = QLineEdit(user_prefs.get("parent_email2"))
+        self._parent2.setPlaceholderText("Second email address (optional): gets the same report, every week too")
+        self._parent2.editingFinished.connect(
+            lambda: user_prefs.set_value("parent_email2", self._parent2.text().strip()))
+        root.addWidget(self._parent2)
         self._weekly = WrapCheckBox("Send the week report automatically every 7 days (EV must be running)")
         self._weekly.setChecked(user_prefs.get("parent_report_weekly"))
         self._weekly.toggled.connect(lambda on: user_prefs.set_value("parent_report_weekly", on))
@@ -282,6 +287,11 @@ class InsightsDialog(QDialog):
         if not parent_report.valid(self._parent.text()):
             self._report_note.setText("Type a valid email address first.")
             return
+        second = self._parent2.text().strip()
+        user_prefs.set_value("parent_email2", second)
+        if second and not parent_report.valid(second):
+            self._report_note.setText("The second email address isn't valid. Fix it or clear it.")
+            return
         self._send_btn.setEnabled(False)
         self._report_note.setText("Sending…")
         period = self._report_period.currentData() or "week"      # its own choice: not the day shown above
@@ -300,7 +310,7 @@ class InsightsDialog(QDialog):
         self._send_btn.setEnabled(True)
         if "error" not in r:
             self._weekly.setChecked(True)
-        self._report_note.setText(r.get("error") or ("Sent. From now on the week report goes out by itself every 7 days "
+        self._report_note.setText(r.get("error") or (r.get("warning", "") + " " if r.get("warning") else "") + ("Sent. From now on the week report goes out by itself every 7 days "
                                                       "(untick the box to stop). " + self._last_text()))
 
     @staticmethod

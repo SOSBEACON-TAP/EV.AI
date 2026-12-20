@@ -258,34 +258,6 @@ class _VideoPanel(QWidget):
 
         root.addWidget(frame)
 
-    def set_mode_tools(self, title: str, tools: list) -> None:
-        """tools: (label, action). An action starting with "prefill:" fills the input box; anything else is sent on."""
-        while self.tools_grid.count():
-            w = self.tools_grid.takeAt(0).widget()
-            if w is not None:
-                w.deleteLater()
-        if not tools:
-            self.tools_frame.hide()
-            return
-        self.tools_title.setText(title)
-        for i, (label, action) in enumerate(tools):
-            b = QPushButton(label)
-            b.setFixedHeight(26)
-            b.setStyleSheet("QPushButton { background: rgba(100,180,255,25); color: #bfe6ff; "
-                            "border: 1px solid rgba(120,190,255,70); border-radius: 5px; font-size: 10px; padding: 0 4px; }"
-                            "QPushButton:hover { background: rgba(100,180,255,55); }")
-            b.clicked.connect(lambda _, a=action: self._tool_clicked(a))
-            self.tools_grid.addWidget(b, i // 2, i % 2)
-        self.tools_frame.show()
-        self.adjustSize()
-
-    def _tool_clicked(self, action: str) -> None:
-        if action.startswith("prefill:"):
-            self.input_box.setText(action[len("prefill:"):])
-            self.input_box.setFocus()
-        else:
-            self.tool_requested.emit(action)
-
     # -- public API -----------------------------------------------------
     def set_active(self, active: bool) -> None:
         self.toggle_btn.setText("🤚 MINORITY: ON" if active else "🤚 MINORITY: OFF")
@@ -538,6 +510,34 @@ class HUDOverlayWidget(QWidget):
 
     def set_mic_active(self, active: bool) -> None:
         self.mic_btn.setText("🎤" if not active else "🔴")
+
+    def set_mode_tools(self, title: str, tools: list) -> None:
+        """tools: (label, action). An action starting with "prefill:" fills the input box; anything else is sent on."""
+        while self.tools_grid.count():
+            w = self.tools_grid.takeAt(0).widget()
+            if w is not None:
+                w.deleteLater()
+        if not tools:
+            self.tools_frame.hide()
+            return
+        self.tools_title.setText(title)
+        for i, (label, action) in enumerate(tools):
+            b = QPushButton(label)
+            b.setFixedHeight(26)
+            b.setStyleSheet("QPushButton { background: rgba(100,180,255,25); color: #bfe6ff; "
+                            "border: 1px solid rgba(120,190,255,70); border-radius: 5px; font-size: 10px; padding: 0 4px; }"
+                            "QPushButton:hover { background: rgba(100,180,255,55); }")
+            b.clicked.connect(lambda _, a=action: self._tool_clicked(a))
+            self.tools_grid.addWidget(b, i // 2, i % 2)
+        self.tools_frame.show()
+        self.adjustSize()
+
+    def _tool_clicked(self, action: str) -> None:
+        if action.startswith("prefill:"):
+            self.input_box.setText(action[len("prefill:"):])
+            self.input_box.setFocus()
+        else:
+            self.tool_requested.emit(action)
 
     def set_video_active(self, active: bool) -> None:
         """Keeps the HUD's left-panel toggle in sync whether Video mode
