@@ -12,7 +12,7 @@ from __future__ import annotations
 import re
 from datetime import datetime, timedelta
 
-from core import app_usage, user_prefs
+from core import app_usage, shorts, user_prefs
 
 _EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 _LABEL = {"today": "today", "yesterday": "yesterday", "week": "the last 7 days", "month": "the last 30 days"}
@@ -78,6 +78,17 @@ def _apps(pairs) -> list[str]:
     return out
 
 
+def _period_days(period: str) -> list[str]:
+    today = datetime.now().date()
+    n = {"today": 1, "yesterday": 1, "week": 7, "month": 30}.get(period, 1)
+    end = today - timedelta(days=1) if period == "yesterday" else today
+    return [(end - timedelta(days=i)).isoformat() for i in range(n)]
+
+
+def _count_words(sh: int, vd: int) -> str:
+    return f"{sh} short{'s' if sh != 1 else ''} scrolled, {vd} video{'s' if vd != 1 else ''} watched"
+
+
 def _daily(period: str) -> list[dict]:
     """What was done on each day of the week or month report: apps and websites with times, so the report shows what happened and not only how long."""
     n = {"week": 7, "month": 30}.get(period)
@@ -90,8 +101,9 @@ def _daily(period: str) -> list[dict]:
         except ValueError:
             label = day
         d = app_usage.day_detail(day, 6 if n <= 7 else 4, 4 if n <= 7 else 3)
-        out.append({"label": label, "total": app_usage.fmt_duration(secs), "apps": _apps(d["apps"])[: 4 if n <= 7 else 3],
-                    "sites": [f"{site_name(h)} {app_usage.fmt_duration(t)}" for h, t in d["sites"]], "active": secs > 0 or bool(d["sites"])})
+        sh, vd = shorts.day_counts(day)
+        out.append({"shorts": sh, "videos": vd, "label": label, "total": app_usage.fmt_duration(secs), "apps": _apps(d["apps"])[: 4 if n <= 7 else 3],
+                    "sites": [f"{site_name(h)} {app_usage.fmt_duration(t)}" for h, t in d["sites"]], "active": secs > 0 or bool(d["sites"]) or bool(sh or vd)})
     return out
 
 
@@ -103,6 +115,10 @@ def build_full(period: str = "week") -> tuple[str, str, str]:
     text = [f"EV AI USAGE REPORT", f"{label.capitalize()} ({when})", ""]
     rows: list[tuple[str, list[str]]] = []
     daily_html: list[dict] = []
+    sh, vd = shorts.range_counts(_period_days(period))
+    shorts_line = _count_words(sh, vd)
+    shorts_text = ["", "SHORTS AND VIDEOS", "-----------------", f"  {shorts_line} (YouTube Shorts, Instagram Reels, TikTok; YouTube videos watched 20 seconds or more; counted by the EV Chrome extension)"]
+    rows.append(("Shorts and videos", [shorts_line]))
     if "error" in s or s.get("message"):
         text.append(s.get("error") or s.get("message"))
     else:
@@ -114,6 +130,8 @@ def build_full(period: str = "week") -> tuple[str, str, str]:
                 if not d["active"]:
                     text.append(f"{d['label']}: nothing recorded"); continue
                 text.append(f"{d['label']}: {d['total']}")
+                if d["shorts"] or d["videos"]:
+                    text.append("   Shorts and videos: " + _count_words(d["shorts"], d["videos"]))
                 if d["apps"]:
                     text.append("   Apps: " + ", ".join(d["apps"]))
                 if d["sites"]:
@@ -135,13 +153,16 @@ def build_full(period: str = "week") -> tuple[str, str, str]:
             items = [f"{site_name(w['site'])}: {w['time']}" for w in s["top_websites_in_chrome"]]
             text += ["", "WEBSITES IN CHROME", "------------------"] + [f"  - {x}" for x in items]; rows.append(("Websites in Chrome", items))
     foot = ("This report was sent from EV AI on the computer it describes, to the address set in its Insights window. "
-            "It lists only app names, website names and times. It does not include what was typed, read or watched.")
-    text += ["", foot]
+            "It lists only app names, website names, times and how many shorts and videos were watched. It does not include what was typed, read or what the videos were.")
+    text += shorts_text + ["", foot]
     from html import escape as e
     h = [f'<div style="font-family:Segoe UI,Arial,sans-serif;max-width:560px;color:#1f2430">',
          f'<h2 style="margin:0 0 4px">EV AI usage report</h2><div style="color:#667;margin-bottom:14px">{e(label.capitalize())} ({e(when)})</div>']
     if "error" in s or s.get("message"):
         h.append(f"<p>{e(s.get('error') or s.get('message'))}</p>")
+        for head, items in rows:
+            h.append(f'<h3 style="margin:16px 0 6px;font-size:14px;border-bottom:1px solid #ccd;padding-bottom:3px">{e(head)}</h3>'
+                     '<ul style="margin:0;padding-left:18px;line-height:1.5">' + "".join(f"<li>{e(x)}</li>" for x in items) + "</ul>")
     else:
         h.append(f'<p style="font-size:18px;margin:0 0 12px"><b>Total time on this computer: {e(str(s["total"]))}</b></p>')
         if daily_html:
@@ -151,6 +172,7 @@ def build_full(period: str = "week") -> tuple[str, str, str]:
                     h.append(f'<p style="margin:6px 0;color:#889"><b>{e(d["label"])}</b>: nothing recorded</p>'); continue
                 h.append(f'<p style="margin:10px 0 2px"><b>{e(d["label"])}</b> &nbsp;&middot;&nbsp; {e(d["total"])}</p>'
                          '<div style="margin:0 0 4px 12px;line-height:1.5">'
+                         + (f'<div><span style="color:#667">Shorts and videos:</span> {e(_count_words(d["shorts"], d["videos"]))}</div>' if d["shorts"] or d["videos"] else "")
                          + (f'<div><span style="color:#667">Apps:</span> {e(", ".join(d["apps"]))}</div>' if d["apps"] else "")
                          + (f'<div><span style="color:#667">Websites:</span> {e(", ".join(d["sites"]))}</div>' if d["sites"] else "") + "</div>")
         for head, items in rows:

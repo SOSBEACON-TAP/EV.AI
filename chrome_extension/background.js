@@ -227,7 +227,10 @@ async function countVideo() {   // regular YouTube videos watched today (kept in
   const { videos = {} } = await chrome.storage.local.get("videos");
   videos[day] = (videos[day] || 0) + 1;
   for (const d of Object.keys(videos).sort().slice(0, -30)) delete videos[d];
-  await chrome.storage.local.set({ videos });
+  const { pending = {} } = await chrome.storage.local.get("pending");
+  pending.video = (pending.video || 0) + 1;       // EV AI keeps the count too, for the Insights report
+  await chrome.storage.local.set({ videos, pending });
+  flush();
 }
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {

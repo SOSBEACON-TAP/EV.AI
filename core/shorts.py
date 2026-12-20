@@ -12,6 +12,7 @@ import sys
 from datetime import date
 from pathlib import Path
 
+VIDEO = "video"           # regular YouTube videos watched (kept beside the shorts, never mixed into them)
 SITES = {"youtube": "YouTube Shorts", "instagram": "Instagram Reels", "tiktok": "TikTok"}
 MILESTONE = 25            # EV says something every 25 shorts
 
@@ -31,14 +32,14 @@ def _load(path: Path) -> dict:
 def record(site: str, n: int = 1, path: Path | None = None, today: str | None = None) -> tuple[int, bool]:
     """Adds n shorts. Returns (today's total, True if a new milestone of 25 was just passed)."""
     path = path or _path()
-    if site not in SITES:
+    if site not in SITES and site != VIDEO:
         return total(path=path, today=today), False
     day = today or date.today().isoformat()
     data = _load(path)
     days = data.setdefault(day, {})
-    before = sum(days.values())
+    before = _shorts(days)
     days[site] = days.get(site, 0) + max(0, min(int(n), 50))
-    after = sum(days.values())
+    after = _shorts(days)
     for old in sorted(data)[:-30]:            # keep the last 30 days
         data.pop(old, None)
     try:
@@ -49,13 +50,34 @@ def record(site: str, n: int = 1, path: Path | None = None, today: str | None = 
     return after, (after // MILESTONE) > (before // MILESTONE)
 
 
+def _shorts(day: dict) -> int:
+    return sum(n for s, n in day.items() if s in SITES)
+
+
 def total(path: Path | None = None, today: str | None = None) -> int:
-    return sum(_load(path or _path()).get(today or date.today().isoformat(), {}).values())
+    return _shorts(_load(path or _path()).get(today or date.today().isoformat(), {}))
+
+
+def videos(path: Path | None = None, today: str | None = None) -> int:
+    return int(_load(path or _path()).get(today or date.today().isoformat(), {}).get(VIDEO, 0))
+
+
+def day_counts(day_iso: str, path: Path | None = None) -> tuple[int, int]:
+    """(shorts, videos) on one day."""
+    d = _load(path or _path()).get(day_iso, {})
+    return _shorts(d), int(d.get(VIDEO, 0))
+
+
+def range_counts(days: list[str], path: Path | None = None) -> tuple[int, int]:
+    data = _load(path or _path())
+    return (sum(_shorts(data.get(x, {})) for x in days), sum(int(data.get(x, {}).get(VIDEO, 0)) for x in days))
 
 
 def summary(path: Path | None = None, today: str | None = None) -> str:
     day = _load(path or _path()).get(today or date.today().isoformat(), {})
-    if not day:
-        return "You haven't scrolled any shorts today."
+    vids = int(day.get(VIDEO, 0))
+    vtxt = f" You watched {vids} YouTube video{'s' if vids != 1 else ''}." if vids else ""
+    if not _shorts(day):
+        return "You haven't scrolled any shorts today." + vtxt
     parts = ", ".join(f"{n} on {SITES[s]}" for s, n in day.items() if s in SITES)
-    return f"You have scrolled {sum(day.values())} shorts today: {parts}."
+    return f"You have scrolled {_shorts(day)} shorts today: {parts}." + vtxt
