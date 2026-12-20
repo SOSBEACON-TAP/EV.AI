@@ -43,8 +43,8 @@ class ReactorGauge(QWidget):
 
     def _advance(self) -> None:
         if self.isVisible():
-            if self._plugged:                         # charging: the reactor spins
-                self._spin = (self._spin + 4.0) % 360
+            self._spin = (self._spin + (4.0 if self._plugged else 1.1)) % 360     # always turning; faster while charging
+            self._rim = (getattr(self, "_rim", 0.0) - (2.4 if self._plugged else 0.7)) % 360
             self._breath = (getattr(self, "_breath", 0.0) + 0.08) % (2 * math.pi)
             self.update()
 
@@ -78,7 +78,20 @@ class ReactorGauge(QWidget):
             p.drawEllipse(c, r * 0.92, r * 0.92)
             p.setPen(QPen(col, 2))
             p.setBrush(Qt.NoBrush)
+            # outer ring of dashes turning the other way, and a fine tick scale
+            rim = QColor(col); rim.setAlpha(int(120 + 120 * level))
+            pen = QPen(rim, 3); pen.setCapStyle(Qt.FlatCap); p.setPen(pen)
+            rr = r * 0.99
+            for i in range(12):
+                p.drawArc(int(c.x() - rr), int(c.y() - rr), int(2 * rr), int(2 * rr), int((getattr(self, "_rim", 0.0) + i * 30) * 16), 18 * 16)
+            p.setPen(QPen(col, 2))
             p.drawEllipse(c, r * 0.78, r * 0.78)
+            # an orbiting spark on the inner ring
+            for t in range(6):
+                a = math.radians(-self._spin * 1.6 - t * 6)
+                p.setPen(Qt.NoPen); p.setBrush(QColor(255, 255, 255, 235 - t * 36))
+                p.drawEllipse(QPointF(c.x() + math.cos(a) * r * 0.62, c.y() + math.sin(a) * r * 0.62), 3.2 - t * 0.4, 3.2 - t * 0.4)
+            p.setPen(QPen(col, 2)); p.setBrush(Qt.NoBrush)
             p.drawEllipse(c, r * 0.46, r * 0.46)
             coil = QColor(col)
             coil.setAlpha(int(90 + 165 * level))

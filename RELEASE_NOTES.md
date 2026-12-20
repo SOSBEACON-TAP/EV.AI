@@ -1,3 +1,9 @@
+EV AI 1.0.61 (build 100)
+
+CHANGED
+- The Jarvis avatar (corner and mode centre) is now the new gold spinning arc reactor instead of the old orange picture.
+- The battery reactor in the system monitor now keeps turning on battery too (slowly, faster while charging), with a counter-turning outer ring of dashes and an orbiting spark.
+
 EV AI 1.0.60 (build 99)
 
 NEW

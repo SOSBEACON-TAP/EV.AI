@@ -335,6 +335,8 @@ class AICoreWidget(QWidget):
 
             if self._face_key == "ev" and not self._ultron and not self._jarvis:
                 self._draw_ev_rings(painter, cx, cy, radius, accent, red, blue)
+            elif self._face_key == "jarvis" and not self._ultron:
+                self._draw_jarvis_reactor(painter, cx, cy, radius, QColor("#FFC400") if self._state != AIState.ERROR else accent)
             elif self._face is not None:
                 self._draw_face(painter, cx, cy, radius, accent)
             elif self._jarvis:
