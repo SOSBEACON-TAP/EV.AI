@@ -350,77 +350,140 @@ class AICoreWidget(QWidget):
             painter.end()
 
     def _draw_reactor(self, painter, cx, cy, radius, accent, red, blue):
-        """The centre of every mode: an arc reactor like the one in the mode wheel (steel housing, turning copper coil
-        segments, a glowing ring and a bright core with a triangle). It takes the colour of the current mode and state."""
-        from PySide6.QtGui import QBrush, QPainterPath, QRadialGradient
+        """The centre of every mode: an arc reactor. A steel bezel with notches, a turning segmented outer ring,
+        ten copper coil blocks, counter-turning dashed rings, an orbiting spark, a scanning sweep, a pulsing ripple,
+        and a bright core with a turning triangle and hexagon. Colour follows the current mode and state; the
+        rings keep turning at idle and speed up while EV is busy."""
+        from PySide6.QtGui import QBrush, QConicalGradient, QPainterPath, QRadialGradient
         pulse = 0.5 + 0.5 * math.sin(self._pulse_phase * 2 * math.pi)
+        spin = self._ring_t * 20.0                              # degrees: visibly turning even when idle
         glow = QColor(accent)
         gr, gg, gb = glow.red(), glow.green(), glow.blue()
+        bl = (blue.red(), blue.green(), blue.blue())
         painter.save()
         painter.translate(cx, cy)
         painter.scale(radius / 120.0, radius / 120.0)          # everything below is drawn for a 120 radius
-        # faint outer halo that breathes
-        halo = QRadialGradient(QPointF(0, 0), 140)
-        halo.setColorAt(0.78, QColor(gr, gg, gb, int(34 + 30 * pulse)))
+        # breathing halo
+        halo = QRadialGradient(QPointF(0, 0), 150)
+        halo.setColorAt(0.70, QColor(gr, gg, gb, int(40 + 40 * pulse)))
         halo.setColorAt(1.0, QColor(gr, gg, gb, 0))
         painter.setPen(Qt.NoPen)
         painter.setBrush(QBrush(halo))
-        painter.drawEllipse(QPointF(0, 0), 140, 140)
-        # housing
-        painter.setPen(QPen(QColor(150, 160, 175), 3))
-        painter.setBrush(QColor(5, 11, 20))
-        painter.drawEllipse(QPointF(0, 0), 116, 116)
-        # fine ticks around the edge, turning
-        painter.setPen(QPen(QColor(gr, gg, gb, 170), 1.2))
-        for n in range(72):
-            a = math.radians(n * 5 - self._angle * 0.4)
-            r1, r2 = 108, (112 if n % 6 else 114)
+        painter.drawEllipse(QPointF(0, 0), 150, 150)
+        # ripple: a ring that grows out of the core and fades
+        rp = (self._pulse_phase * 1.0) % 1.0
+        painter.setBrush(Qt.NoBrush)
+        painter.setPen(QPen(QColor(gr, gg, gb, int(120 * (1 - rp))), 2))
+        painter.drawEllipse(QPointF(0, 0), 40 + 76 * rp, 40 + 76 * rp)
+        # steel bezel with a bright rim and dark inside
+        bez = QRadialGradient(QPointF(-30, -34), 170)
+        bez.setColorAt(0.0, QColor(118, 130, 148))
+        bez.setColorAt(0.6, QColor(52, 62, 78))
+        bez.setColorAt(1.0, QColor(24, 30, 42))
+        painter.setPen(QPen(QColor(190, 202, 218), 2.4))
+        painter.setBrush(QBrush(bez))
+        painter.drawEllipse(QPointF(0, 0), 117, 117)
+        painter.setPen(QPen(QColor(6, 10, 18), 1.5))
+        painter.setBrush(QColor(5, 10, 18))
+        painter.drawEllipse(QPointF(0, 0), 106, 106)
+        # twelve bolts on the bezel
+        painter.setPen(Qt.NoPen)
+        painter.setBrush(QColor(170, 182, 198))
+        for n in range(12):
+            a = math.radians(n * 30 + 15)
+            painter.drawEllipse(QPointF(111.5 * math.cos(a), 111.5 * math.sin(a)), 2.1, 2.1)
+        # outer segmented ring, turning clockwise (thick lit dashes)
+        painter.setBrush(Qt.NoBrush)
+        pen = QPen(QColor(gr, gg, gb, 235), 4.2)
+        pen.setCapStyle(Qt.FlatCap)
+        painter.setPen(pen)
+        for n in range(12):
+            a0 = n * 30 + spin * 0.8
+            painter.drawArc(QRectF(-102, -102, 204, 204), int(-a0 * 16), int(-19 * 16))
+        # fine tick scale, turning the other way
+        painter.setPen(QPen(QColor(gr, gg, gb, 150), 1.1))
+        for n in range(90):
+            a = math.radians(n * 4 - spin * 0.5)
+            r1, r2 = 92, (97 if n % 5 else 99)
             painter.drawLine(QPointF(r1 * math.cos(a), r1 * math.sin(a)), QPointF(r2 * math.cos(a), r2 * math.sin(a)))
-        # ten coil segments with copper windings, turning slowly
-        rect_o, rect_i = QRectF(-98, -98, 196, 196), QRectF(-66, -66, 132, 132)
+        # ten coil blocks with copper windings, turning
+        rect_o, rect_i = QRectF(-88, -88, 176, 176), QRectF(-60, -60, 120, 120)
         for n in range(10):
-            a0 = n * 36 + self._angle * 0.25
+            a0 = n * 36 + spin * 0.35
             path = QPainterPath()
             path.arcMoveTo(rect_o, -a0)
-            path.arcTo(rect_o, -a0, -26)
-            path.arcTo(rect_i, -a0 - 26, 26)
+            path.arcTo(rect_o, -a0, -27)
+            path.arcTo(rect_i, -a0 - 27, 27)
             path.closeSubpath()
-            g = QRadialGradient(QPointF(0, 0), 98)
-            g.setColorAt(0.62, QColor(28, 40, 56))
-            g.setColorAt(1.0, QColor(54, 70, 92))
-            painter.setPen(QPen(QColor(gr, gg, gb, 200), 1.3))
+            g = QRadialGradient(QPointF(0, 0), 88)
+            g.setColorAt(0.64, QColor(30, 44, 62))
+            g.setColorAt(1.0, QColor(70, 90, 116))
+            painter.setPen(QPen(QColor(gr, gg, gb, 210), 1.3))
             painter.setBrush(QBrush(g))
             painter.drawPath(path)
-            painter.setPen(QPen(QColor(214, 128, 52, 210), 0.8))
+            painter.setPen(QPen(QColor(226, 140, 58, 225), 0.9))
             for k in range(1, 6):
-                r = 66 + k * 5.2
-                painter.drawArc(QRectF(-r, -r, 2 * r, 2 * r), int((-a0 - 3) * 16), int(-20 * 16))
-        # second ring in the other colour, counter-rotating dashes
-        painter.setPen(QPen(QColor(blue.red(), blue.green(), blue.blue(), 190), 2.2))
-        for n in range(6):
-            a0 = n * 60 - self._angle * 0.9
-            painter.drawArc(QRectF(-80, -80, 160, 160), int(-a0 * 16), int(-26 * 16))
-        # glowing ring and core
-        painter.setPen(QPen(QColor(gr, gg, gb, 230), 2.4))
+                r = 60 + k * 4.6
+                painter.drawArc(QRectF(-r, -r, 2 * r, 2 * r), int((-a0 - 3) * 16), int(-21 * 16))
+        # counter-turning ring in the second colour (dashes)
         painter.setBrush(Qt.NoBrush)
-        painter.drawEllipse(QPointF(0, 0), 60, 60)
-        cg = QRadialGradient(QPointF(0, 0), 58)
+        painter.setPen(QPen(QColor(*bl, 220), 2.6))
+        for n in range(8):
+            a0 = n * 45 - spin * 1.3
+            painter.drawArc(QRectF(-72, -72, 144, 144), int(-a0 * 16), int(-24 * 16))
+        # thin fast inner ring with a gap
+        painter.setPen(QPen(QColor(255, 255, 255, 170), 1.4))
+        painter.drawArc(QRectF(-54, -54, 108, 108), int((spin * 2.2) * 16), int(250 * 16))
+        # scanning sweep: a fading wedge that turns round the coil area
+        sweep = QConicalGradient(QPointF(0, 0), -spin * 1.6)
+        sweep.setColorAt(0.0, QColor(gr, gg, gb, 110))
+        sweep.setColorAt(0.18, QColor(gr, gg, gb, 0))
+        sweep.setColorAt(1.0, QColor(gr, gg, gb, 0))
+        painter.setPen(Qt.NoPen)
+        painter.setBrush(QBrush(sweep))
+        painter.drawEllipse(QPointF(0, 0), 88, 88)
+        # a spark orbiting on the outer ring, with a short tail
+        for t in range(8):
+            a = math.radians(spin * 1.1 - t * 5)
+            painter.setBrush(QColor(255, 255, 255, 230 - t * 28))
+            rr = 3.4 - t * 0.3
+            painter.drawEllipse(QPointF(102 * math.cos(a), 102 * math.sin(a)), rr, rr)
+        # glowing ring and core
+        painter.setBrush(Qt.NoBrush)
+        painter.setPen(QPen(QColor(gr, gg, gb, 240), 2.6))
+        painter.drawEllipse(QPointF(0, 0), 50, 50)
+        cg = QRadialGradient(QPointF(0, 0), 52)
         cg.setColorAt(0.0, QColor(255, 255, 255, 255))
-        cg.setColorAt(0.35, QColor(gr, gg, gb, int(210 + 45 * pulse)))
+        cg.setColorAt(0.3, QColor(gr, gg, gb, int(220 + 35 * pulse)))
         cg.setColorAt(1.0, QColor(gr, gg, gb, 0))
         painter.setPen(Qt.NoPen)
         painter.setBrush(QBrush(cg))
-        painter.drawEllipse(QPointF(0, 0), 58, 58)
-        # triangle in the middle, turning the other way
-        painter.setPen(QPen(QColor(255, 255, 255, 200), 1.4))
+        painter.drawEllipse(QPointF(0, 0), 52, 52)
+        # hexagon and triangle in the core, turning opposite ways
         painter.setBrush(Qt.NoBrush)
+        painter.setPen(QPen(QColor(255, 255, 255, 150), 1.1))
+        hexp = QPainterPath()
+        for n in range(6):
+            a = math.radians(n * 60 + spin * 0.7)
+            pt = QPointF(40 * math.cos(a), 40 * math.sin(a))
+            hexp.moveTo(pt) if n == 0 else hexp.lineTo(pt)
+        hexp.closeSubpath()
+        painter.drawPath(hexp)
+        painter.setPen(QPen(QColor(255, 255, 255, 230), 1.6))
         tri = QPainterPath()
         for n in range(3):
-            a = math.radians(-90 + n * 120 - self._angle * 0.6)
-            pt = QPointF(32 * math.cos(a), 32 * math.sin(a))
+            a = math.radians(-90 + n * 120 - spin * 0.9)
+            pt = QPointF(27 * math.cos(a), 27 * math.sin(a))
             tri.moveTo(pt) if n == 0 else tri.lineTo(pt)
         tri.closeSubpath()
         painter.drawPath(tri)
+        # glass highlight over the top-left of the whole reactor
+        hl = QRadialGradient(QPointF(-42, -52), 80)
+        hl.setColorAt(0.0, QColor(255, 255, 255, 46))
+        hl.setColorAt(1.0, QColor(255, 255, 255, 0))
+        painter.setPen(Qt.NoPen)
+        painter.setBrush(QBrush(hl))
+        painter.drawEllipse(QPointF(0, 0), 106, 106)
         painter.restore()
 
     def _draw_jarvis_reactor(self, painter, cx, cy, radius, accent):
