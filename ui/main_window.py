@@ -270,7 +270,7 @@ class MainWindow(QMainWindow):
         QTimer.singleShot(15000, self._run_scheduled)      # catch up on anything that came due while EV was closed
 
         # Chrome extension bridge (127.0.0.1 only; see core/browser_bridge.py)
-        self.bridge_reply.connect(lambda t: self._deliver_reply(t))
+        self.bridge_reply.connect(self._deliver_reply, Qt.QueuedConnection)   # always on the GUI thread
         self.remote_mode.connect(self._select_mode)
         if user_prefs.get("chrome_bridge"):
             try:
@@ -2200,6 +2200,8 @@ class MainWindow(QMainWindow):
         if self._style_char == "edith" and self._observing:
             S("stop watching the screen", self._stop_observation)
         S("care reminders", self._care_start, False)
+        if self._style_char == "overdrive":              # left by any route: stop its timer and overlay too
+            S("overdrive effects", self._od_cleanup)
         self._style_char = None
 
         def voice():
@@ -2788,7 +2790,19 @@ class MainWindow(QMainWindow):
         else:
             self._start_observation()
 
+    def _od_cleanup(self) -> None:
+        try:
+            t = getattr(self, "_od_timer", None)
+            if t is not None:
+                t.stop()
+            self._od_stop_fx()
+        except Exception as e:
+            print(f"[EV AI] overdrive cleanup: {e}")
+
     def _start_observation(self):
+        old = getattr(self, "_observe_timer", None)
+        if old is not None:
+            old.stop()                                   # never leave two observation timers running
         self._observing = True
         self._last_screen_hash = None
         self.observe_toggle_btn.setText("👁 EDITH: ON")

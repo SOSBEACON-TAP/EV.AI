@@ -7,6 +7,8 @@ FIXED
 - Your settings are copied to the safe outside location the first time this version starts, even if you change nothing.
 - An empty settings file no longer hides the good backup copies.
 - Old shortcut and Chrome-bridge path files are no longer carried into a new folder.
+- Leaving Overdrive any way other than its own end (picking another mode) now also stops its glow overlay and speed boost.
+- Replies from the Chrome bridge are always shown on the main thread (fewer random crashes), and turning Edith's screen watching on twice no longer runs two watchers.
 
 EV AI 1.0.62 (build 101)
 
