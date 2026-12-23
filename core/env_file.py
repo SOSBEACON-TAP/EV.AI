@@ -57,7 +57,9 @@ def update_env(updates: dict[str, str | None], path: Path = ENV_PATH) -> None:
             out.append(f"{key}={_format(value)}")
 
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text("\n".join(out) + "\n", encoding="utf-8")
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text("\n".join(out) + "\n", encoding="utf-8")
+    os.replace(tmp, path)                  # atomic: a crash can't leave a half-written .env
 
     for key, value in updates.items():
         if value is None:

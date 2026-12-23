@@ -1,3 +1,13 @@
+EV AI 1.0.63 (build 102)
+
+FIXED
+- Bookmarks are now saved next to your data (not inside the program files), so updates no longer delete them.
+- Settings carry-over no longer gives up for good if the first start of a new folder happened before the backup existed.
+- The .env file (API keys) is saved atomically, and updates can never overwrite .env, settings or Google client files.
+- Your settings are copied to the safe outside location the first time this version starts, even if you change nothing.
+- An empty settings file no longer hides the good backup copies.
+- Old shortcut and Chrome-bridge path files are no longer carried into a new folder.
+
 EV AI 1.0.62 (build 101)
 
 FIXED

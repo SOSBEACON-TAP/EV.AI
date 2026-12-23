@@ -18,7 +18,12 @@ import webbrowser
 from pathlib import Path
 from urllib.parse import quote_plus
 
-_BOOKMARKS_PATH = Path(__file__).resolve().parent.parent / "database" / "bookmarks.json"
+def _bookmarks_path() -> Path:
+    from config import APP_ROOT            # next to the exe, so an update (which replaces _internal) keeps it
+    return Path(APP_ROOT) / "database" / "bookmarks.json"
+
+
+_BOOKMARKS_PATH = _bookmarks_path()
 
 _DEFAULT_SITES = {
     "youtube": "https://youtube.com",

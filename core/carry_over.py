@@ -26,7 +26,8 @@ _FILES = (".env",)
 # Never carried: update helper files, screenshots, and the big live browser profiles (re-login needed)
 _SKIP_IN_DATA = {"update_stage", "update_backup", "apply_update.bat", "update_busy.txt",
                  "update_pending.json", "update_log.txt", "screenshots",
-                 "browser_profile", "whatsapp_profile", MARKER}
+                 "browser_profile", "whatsapp_profile", "shortcuts_made.flag",
+                 "com.sosbeacon.evai.json", "hosts.backup", MARKER}
 
 
 def app_root() -> Path:
@@ -96,6 +97,8 @@ def restore(root: Path | None = None, store: Path | None = None) -> int:
             dest = root / src.relative_to(store)
             if not dest.exists() and _copy(src, dest):
                 n += 1
+        if n == 0 and not any(True for _ in _files(store)):
+            return 0                       # store was still empty: try again next start
         marker.parent.mkdir(parents=True, exist_ok=True)
         marker.write_text("settings carried over from the previous copy\n", encoding="utf-8")
     except Exception:

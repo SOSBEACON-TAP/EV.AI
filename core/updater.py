@@ -449,7 +449,7 @@ def stage_frozen(zip_path: Path, app_root: Path) -> Path:
         ":movedxe",
         f'echo EV_AI.exe put in place by renaming: %xf% >> "{log}"',
         # the few loose files next to it: top folder only, _internal excluded
-        f'robocopy "{new_dir}" "{app_root}" /XD _internal %xf% /R:30 /W:2 /NFL /NDL /NJH /NJS >> "{log}" 2>&1',
+        f'robocopy "{new_dir}" "{app_root}" /XD _internal data database /XF .env user_prefs*.json google_client.json %xf% /R:30 /W:2 /NFL /NDL /NJH /NJS >> "{log}" 2>&1',
         "set rc=%errorlevel%",
         f'echo robocopy exit code %rc% (0-7 is success, 8 or more is a failure) >> "{log}"',
         "if %rc% GEQ 8 goto rollback",

@@ -161,9 +161,11 @@ def _read_stored():
         for _ in range(3):                       # antivirus / an update can hold the file for a moment
             try:
                 stored = json.loads(path.read_text(encoding="utf-8"))
-                if isinstance(stored, dict):
+                if isinstance(stored, dict) and stored:
                     if path is not candidates[0] and not _SEEDED:
                         _seed_local(stored)
+                    elif path is candidates[0] and roam is not None and not roam.exists():
+                        _write_roam(stored)          # first run of this version: make the outside copy now
                     return stored
                 break
             except FileNotFoundError:
