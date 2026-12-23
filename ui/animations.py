@@ -337,6 +337,8 @@ class AICoreWidget(QWidget):
                 self._draw_ev_rings(painter, cx, cy, radius, accent, red, blue)
             elif self._face_key == "jarvis" and not self._ultron:
                 self._draw_jarvis_reactor(painter, cx, cy, radius, QColor("#FFC400") if self._state != AIState.ERROR else accent)
+            elif self._face_key == "overdrive" and not self._ultron:
+                self._draw_overdrive_reactor(painter, cx, cy, radius, accent)
             elif self._face is not None:
                 self._draw_face(painter, cx, cy, radius, accent)
             elif self._jarvis:
@@ -611,6 +613,85 @@ class AICoreWidget(QWidget):
         painter.setPen(Qt.NoPen)
         painter.setBrush(QBrush(hl))
         painter.drawEllipse(QPointF(0, 0), 108, 108)
+        painter.restore()
+
+    def _draw_overdrive_reactor(self, painter, cx, cy, radius, accent):
+        """Overdrive's own look, nothing like Jarvis's calm gold reactor: a hot turbine. Fast spinning fan blades, a
+        flickering ring of flames, shock rings that burst outwards, and a white-hot core that throbs. Orange and red."""
+        from PySide6.QtGui import QBrush, QPainterPath, QRadialGradient
+        t = self._ring_t
+        pulse = 0.5 + 0.5 * math.sin(self._pulse_phase * 2 * math.pi * 2)       # throbs twice as fast as the others
+        spin = t * 55.0
+        hot = QColor("#FF3B00") if self._state != AIState.ERROR else QColor(accent)
+        mid = QColor("#FF8A00")
+        painter.save()
+        painter.translate(cx, cy)
+        painter.scale(radius / 120.0, radius / 120.0)
+        halo = QRadialGradient(QPointF(0, 0), 155)
+        halo.setColorAt(0.55, QColor(255, 80, 0, int(60 + 60 * pulse)))
+        halo.setColorAt(1.0, QColor(255, 80, 0, 0))
+        painter.setPen(Qt.NoPen)
+        painter.setBrush(QBrush(halo))
+        painter.drawEllipse(QPointF(0, 0), 155, 155)
+        # shock rings bursting outwards
+        for k in range(2):
+            rp = (self._pulse_phase * 2 + k * 0.5) % 1.0
+            painter.setBrush(Qt.NoBrush)
+            painter.setPen(QPen(QColor(255, 140, 0, int(170 * (1 - rp))), 3.0 * (1 - rp) + 0.5))
+            painter.drawEllipse(QPointF(0, 0), 50 + 70 * rp, 50 + 70 * rp)
+        # dark disc
+        disc = QRadialGradient(QPointF(0, 0), 112)
+        disc.setColorAt(0.0, QColor(40, 10, 4))
+        disc.setColorAt(1.0, QColor(10, 3, 2))
+        painter.setBrush(QBrush(disc))
+        painter.setPen(QPen(hot, 3))
+        painter.drawEllipse(QPointF(0, 0), 108, 108)
+        # flames: a ring of flickering teeth
+        painter.setPen(Qt.NoPen)
+        teeth = 28
+        for n in range(teeth):
+            a = math.radians(n * 360 / teeth - spin * 0.25)
+            flick = 0.55 + 0.45 * math.sin(t * 9 + n * 1.7)
+            r0, r1 = 92, 92 + 14 * flick
+            w = math.radians(360 / teeth * 0.42)
+            path = QPainterPath()
+            path.moveTo(r0 * math.cos(a - w), r0 * math.sin(a - w))
+            path.lineTo(r1 * math.cos(a), r1 * math.sin(a))
+            path.lineTo(r0 * math.cos(a + w), r0 * math.sin(a + w))
+            path.closeSubpath()
+            painter.setBrush(QBrush(QColor(255, int(90 + 110 * flick), 0, 215)))
+            painter.drawPath(path)
+        # turbine: six curved blades, spinning fast
+        for n in range(6):
+            a = math.radians(n * 60 + spin)
+            painter.save()
+            painter.rotate(math.degrees(a))
+            blade = QPainterPath()
+            blade.moveTo(14, 0)
+            blade.cubicTo(40, -26, 70, -30, 84, -8)
+            blade.cubicTo(66, -12, 42, -8, 14, 8)
+            blade.closeSubpath()
+            g = QRadialGradient(QPointF(14, 0), 80)
+            g.setColorAt(0.0, QColor(255, 235, 190, 235))
+            g.setColorAt(0.5, mid)
+            g.setColorAt(1.0, hot)
+            painter.setBrush(QBrush(g))
+            painter.setPen(QPen(QColor(255, 200, 120, 160), 1))
+            painter.drawPath(blade)
+            painter.restore()
+        # blurred ghost blades make the speed visible
+        painter.setBrush(Qt.NoBrush)
+        painter.setPen(QPen(QColor(255, 120, 0, 70), 5))
+        painter.drawArc(QRectF(-74, -74, 148, 148), int(-spin * 16 * 3) % (360 * 16), 70 * 16)
+        painter.drawArc(QRectF(-74, -74, 148, 148), int(-spin * 16 * 3 + 180 * 16) % (360 * 16), 70 * 16)
+        # white-hot core
+        core = QRadialGradient(QPointF(0, 0), 26 + 5 * pulse)
+        core.setColorAt(0.0, QColor(255, 255, 255, 255))
+        core.setColorAt(0.45, QColor(255, 220, 120, 245))
+        core.setColorAt(1.0, QColor(255, 80, 0, 0))
+        painter.setPen(Qt.NoPen)
+        painter.setBrush(QBrush(core))
+        painter.drawEllipse(QPointF(0, 0), 28 + 5 * pulse, 28 + 5 * pulse)
         painter.restore()
 
     def _draw_web(self, painter, cx, cy, radius, accent):

@@ -126,13 +126,44 @@ def _backup_path() -> Path:
     return _path().with_name("user_prefs.bak.json")
 
 
+def _roam_path():
+    """A third copy outside the app folder (%APPDATA%\\EV_AI), so replacing or moving the
+    app folder during an update can never wipe the settings. EV_PREFS_ROAM overrides (tests)."""
+    override = os.environ.get("EV_PREFS_ROAM")
+    if override:
+        return Path(override)
+    if sys.platform == "win32" and os.environ.get("APPDATA"):
+        return Path(os.environ["APPDATA"]) / "EV_AI" / "user_prefs.json"
+    return None
+
+
+def _write_roam(data: dict) -> None:
+    roam = _roam_path()
+    if roam is None:
+        return
+    try:
+        roam.parent.mkdir(parents=True, exist_ok=True)
+        tmp = roam.with_name("user_prefs.tmp")
+        tmp.write_text(json.dumps(data, indent=2), encoding="utf-8")
+        os.replace(tmp, roam)
+    except OSError:
+        pass
+
+
 def _read_stored():
-    """The saved settings as a dict, or None when nothing readable exists. Falls back to the backup copy."""
-    for path in (_path(), _backup_path()):
+    """The saved settings as a dict, or None when nothing readable exists.
+    Falls back to the backup copy, then the copy kept outside the app folder."""
+    candidates = [_path(), _backup_path()]
+    roam = _roam_path()
+    if roam is not None:
+        candidates.append(roam)
+    for path in candidates:
         for _ in range(3):                       # antivirus / an update can hold the file for a moment
             try:
                 stored = json.loads(path.read_text(encoding="utf-8"))
                 if isinstance(stored, dict):
+                    if path is not candidates[0] and not _SEEDED:
+                        _seed_local(stored)
                     return stored
                 break
             except FileNotFoundError:
@@ -140,6 +171,25 @@ def _read_stored():
             except (OSError, ValueError):
                 time.sleep(0.05)
     return None
+
+
+_SEEDED = False
+
+
+def _seed_local(stored: dict) -> None:
+    """The main file was missing/unreadable but another copy had the settings: put them back."""
+    global _SEEDED
+    _SEEDED = True
+    path = _path()
+    if path.exists():
+        return
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_name("user_prefs.tmp")
+        tmp.write_text(json.dumps(stored, indent=2), encoding="utf-8")
+        os.replace(tmp, path)
+    except OSError:
+        pass
 
 
 def _fits(value, default) -> bool:
@@ -189,5 +239,6 @@ def set_value(key: str, value) -> None:
         tmp = path.with_name("user_prefs.tmp")
         tmp.write_text(json.dumps(data, indent=2), encoding="utf-8")
         os.replace(tmp, path)                    # atomic: a crash can't leave half a file
+        _write_roam(data)
     except OSError as e:
         print(f"[EV AI] Couldn't save preferences: {e}")

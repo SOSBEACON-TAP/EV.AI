@@ -1,3 +1,11 @@
+EV AI 1.0.62 (build 101)
+
+FIXED
+- Settings no longer get reset by an update: EV AI now keeps one more copy of your settings outside the app folder (in %APPDATA%\EV_AI) and restores them automatically if the app folder's copy is missing or replaced.
+
+CHANGED
+- The Overdrive avatar has its own look now, nothing like Jarvis: a hot orange-red turbine with fast spinning blades, a flickering ring of flames, shock rings and a white-hot throbbing core. Jarvis stays the calm gold reactor.
+
 EV AI 1.0.61 (build 100)
 
 CHANGED
