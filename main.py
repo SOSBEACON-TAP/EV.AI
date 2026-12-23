@@ -135,9 +135,8 @@ def main() -> int:
         pass
 
     try:
-        from core.shortcuts import ensure_start_menu_entry
-        import threading
-        threading.Thread(target=ensure_start_menu_entry, daemon=True).start()
+        from core import autostart
+        autostart.refresh()                      # "Start with Windows" must point at this exe, even after the folder moved
     except Exception:
         pass
 

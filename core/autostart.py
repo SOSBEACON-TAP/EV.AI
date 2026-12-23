@@ -31,6 +31,23 @@ def is_enabled() -> bool:
         return False
 
 
+def refresh() -> None:
+    """Start with Windows is on but points at another exe (the app folder was replaced or moved): fix the path."""
+    if not getattr(sys, "frozen", False):
+        return
+    try:
+        import winreg
+    except ImportError:
+        return
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, _KEY, 0, winreg.KEY_QUERY_VALUE | winreg.KEY_SET_VALUE) as key:
+            current, _kind = winreg.QueryValueEx(key, _NAME)
+            if current != _command():
+                winreg.SetValueEx(key, _NAME, 0, winreg.REG_SZ, _command())
+    except OSError:
+        pass                                     # not enabled (no value) or the key can't be changed: leave it
+
+
 def set_enabled(on: bool) -> tuple[bool, str]:
     try:
         import winreg

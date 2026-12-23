@@ -8,6 +8,7 @@ FIXED
 - An empty settings file no longer hides the good backup copies.
 - Old shortcut and Chrome-bridge path files are no longer carried into a new folder.
 - Leaving Overdrive any way other than its own end (picking another mode) now also stops its glow overlay and speed boost.
+- Closing EV AI now saves the last minute of Karen screen time and stops every timer first. "Start with Windows" is re-pointed at the current EV AI.exe on every start if the folder was moved or replaced.
 - Replies from the Chrome bridge are always shown on the main thread (fewer random crashes), and turning Edith's screen watching on twice no longer runs two watchers.
 
 EV AI 1.0.62 (build 101)

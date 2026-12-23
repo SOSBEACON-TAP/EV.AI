@@ -3342,6 +3342,15 @@ class MainWindow(QMainWindow):
             return
         self._call_phone_if_working()
         self._cloud_sync_on_exit()
+        try:
+            self._karen.save()                           # the last minute of screen time would otherwise be lost
+        except Exception:
+            pass
+        for _t in self.findChildren(QTimer):             # no timer may fire while the window is being torn down
+            try:
+                _t.stop()
+            except Exception:
+                pass
         self._hotkey.disable()
         self._focus.stop()
         self._usage.stop()
