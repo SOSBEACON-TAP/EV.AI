@@ -46,7 +46,7 @@ def unseal(device_id: str, text: str) -> dict | None:
 
 
 def build_payload() -> dict:
-    from core import parent_report
+    from core import parent_report, shorts
     days = []
     for iso, _total in app_usage.daily_totals(_DAYS):
         det = app_usage.day_detail(iso, max_apps=12, max_sites=0)
@@ -57,7 +57,8 @@ def build_payload() -> dict:
                 total += int(secs)
                 if len(apps) < _TOP:
                     apps.append([nm[:24], int(secs)])
-        days.append({"d": iso, "t": total, "a": apps})
+        sh, _vd = shorts.day_counts(iso)
+        days.append({"d": iso, "t": total, "a": apps, "s": sh, "sw": shorts.day_watched(iso)})
     return {"v": 1, "from": "pc", "ts": int(time.time()), "days": days}
 
 

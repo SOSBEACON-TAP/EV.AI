@@ -85,8 +85,52 @@ def _period_days(period: str) -> list[str]:
     return [(end - timedelta(days=i)).isoformat() for i in range(n)]
 
 
-def _count_words(sh: int, vd: int) -> str:
-    return f"{sh} short{'s' if sh != 1 else ''} scrolled, {vd} video{'s' if vd != 1 else ''} watched"
+def _count_words(sh: int, vd: int, wt: int = 0) -> str:
+    return (f"{sh} short{'s' if sh != 1 else ''} scrolled, {wt} short{'s' if wt != 1 else ''} watched, "
+            f"{vd} video{'s' if vd != 1 else ''} watched")
+
+
+def phone_shorts_from(days: list, period: str) -> dict | None:
+    """Shorts scrolled and watched on the phone for `period`, from the per-day numbers the phone sent (its last 7 days)."""
+    if not days:
+        return None
+    wanted = set(_period_days(period))
+    use = [d for d in days if isinstance(d, dict) and d.get("d") in wanted]
+    if not use:
+        return {"scrolled": 0, "watched": 0, "days": 0, "partial": period == "month"}
+    return {"scrolled": sum(int(d.get("s") or 0) for d in use), "watched": sum(int(d.get("sw") or 0) for d in use),
+            "days": len(use), "partial": period == "month"}
+
+
+def phone_words(ph: dict) -> str:
+    s, w = ph["scrolled"], ph["watched"]
+    return (f"{s} short{'s' if s != 1 else ''} scrolled, {w} short{'s' if w != 1 else ''} watched"
+            + (" (the phone sends its last 7 days)" if ph.get("partial") else ""))
+
+
+def phone_shorts(period: str) -> dict | None:
+    """The connected phone's shorts for `period` (asks the phone; falls back to the last answer). None when no phone is connected."""
+    try:
+        import json
+        from core import devices, usage_sync
+        if not devices.connected_id():
+            return None
+        cache = shorts._path().with_name("phone_shorts.json")
+        obj = usage_sync.pull(timeout=6)
+        days = [{"d": d.get("d"), "s": d.get("s", 0), "sw": d.get("sw", 0)} for d in (obj or {}).get("days") or []]
+        if days:
+            try:
+                cache.write_text(json.dumps(days), encoding="utf-8")
+            except OSError:
+                pass
+        else:
+            try:
+                days = json.loads(cache.read_text(encoding="utf-8"))
+            except Exception:
+                days = []
+        return phone_shorts_from(days, period)
+    except Exception:
+        return None
 
 
 def _daily(period: str) -> list[dict]:
@@ -102,8 +146,9 @@ def _daily(period: str) -> list[dict]:
             label = day
         d = app_usage.day_detail(day, 6 if n <= 7 else 4, 4 if n <= 7 else 3)
         sh, vd = shorts.day_counts(day)
-        out.append({"shorts": sh, "videos": vd, "label": label, "total": app_usage.fmt_duration(secs), "apps": _apps(d["apps"])[: 4 if n <= 7 else 3],
-                    "sites": [f"{site_name(h)} {app_usage.fmt_duration(t)}" for h, t in d["sites"]], "active": secs > 0 or bool(d["sites"]) or bool(sh or vd)})
+        wt = shorts.day_watched(day)
+        out.append({"shorts": sh, "watched": wt, "videos": vd, "label": label, "total": app_usage.fmt_duration(secs), "apps": _apps(d["apps"])[: 4 if n <= 7 else 3],
+                    "sites": [f"{site_name(h)} {app_usage.fmt_duration(t)}" for h, t in d["sites"]], "active": secs > 0 or bool(d["sites"]) or bool(sh or vd or wt)})
     return out
 
 
@@ -116,9 +161,16 @@ def build_full(period: str = "week") -> tuple[str, str, str]:
     rows: list[tuple[str, list[str]]] = []
     daily_html: list[dict] = []
     sh, vd = shorts.range_counts(_period_days(period))
-    shorts_line = _count_words(sh, vd)
-    shorts_text = ["", "SHORTS AND VIDEOS", "-----------------", f"  {shorts_line} (YouTube Shorts, Instagram Reels, TikTok; YouTube videos watched 20 seconds or more; counted by the EV Chrome extension)"]
-    rows.append(("Shorts and videos", [shorts_line]))
+    wt = shorts.range_watched(_period_days(period))
+    shorts_line = _count_words(sh, vd, wt)
+    shorts_text = ["", "SHORTS AND VIDEOS", "-----------------",
+                   f"  Laptop: {shorts_line} (YouTube Shorts, Instagram Reels, TikTok; a short counts as watched after {shorts.WATCH_SECONDS} seconds on screen; "
+                   "YouTube videos watched 20 seconds or more; counted by the EV Chrome extension)"]
+    rows.append(("Shorts and videos on the laptop", [shorts_line]))
+    ph = phone_shorts(period)
+    if ph:
+        shorts_text.append(f"  Phone: {phone_words(ph)}")
+        rows.append(("Shorts on the phone", [phone_words(ph)]))
     if "error" in s or s.get("message"):
         text.append(s.get("error") or s.get("message"))
     else:
@@ -130,8 +182,8 @@ def build_full(period: str = "week") -> tuple[str, str, str]:
                 if not d["active"]:
                     text.append(f"{d['label']}: nothing recorded"); continue
                 text.append(f"{d['label']}: {d['total']}")
-                if d["shorts"] or d["videos"]:
-                    text.append("   Shorts and videos: " + _count_words(d["shorts"], d["videos"]))
+                if d["shorts"] or d["videos"] or d["watched"]:
+                    text.append("   Shorts and videos: " + _count_words(d["shorts"], d["videos"], d["watched"]))
                 if d["apps"]:
                     text.append("   Apps: " + ", ".join(d["apps"]))
                 if d["sites"]:
@@ -153,7 +205,7 @@ def build_full(period: str = "week") -> tuple[str, str, str]:
             items = [f"{site_name(w['site'])}: {w['time']}" for w in s["top_websites_in_chrome"]]
             text += ["", "WEBSITES IN CHROME", "------------------"] + [f"  - {x}" for x in items]; rows.append(("Websites in Chrome", items))
     foot = ("This report was sent from EV AI on the computer it describes, to the address set in its Insights window. "
-            "It lists only app names, website names, times and how many shorts and videos were watched. It does not include what was typed, read or what the videos were.")
+            "It lists only app names, website names, times and how many shorts were scrolled and watched and how many videos were watched. It does not include what was typed, read or what the videos were.")
     text += shorts_text + ["", foot]
     from html import escape as e
     h = [f'<div style="font-family:Segoe UI,Arial,sans-serif;max-width:560px;color:#1f2430">',
@@ -172,7 +224,7 @@ def build_full(period: str = "week") -> tuple[str, str, str]:
                     h.append(f'<p style="margin:6px 0;color:#889"><b>{e(d["label"])}</b>: nothing recorded</p>'); continue
                 h.append(f'<p style="margin:10px 0 2px"><b>{e(d["label"])}</b> &nbsp;&middot;&nbsp; {e(d["total"])}</p>'
                          '<div style="margin:0 0 4px 12px;line-height:1.5">'
-                         + (f'<div><span style="color:#667">Shorts and videos:</span> {e(_count_words(d["shorts"], d["videos"]))}</div>' if d["shorts"] or d["videos"] else "")
+                         + (f'<div><span style="color:#667">Shorts and videos:</span> {e(_count_words(d["shorts"], d["videos"], d["watched"]))}</div>' if d["shorts"] or d["videos"] or d["watched"] else "")
                          + (f'<div><span style="color:#667">Apps:</span> {e(", ".join(d["apps"]))}</div>' if d["apps"] else "")
                          + (f'<div><span style="color:#667">Websites:</span> {e(", ".join(d["sites"]))}</div>' if d["sites"] else "") + "</div>")
         for head, items in rows:

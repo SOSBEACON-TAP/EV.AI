@@ -13,11 +13,17 @@ function shortId() {
 }
 
 if (site) {
-  let last = null;
+  let last = null, watchTimer = null;
   setInterval(() => {
     if (document.visibilityState !== "visible") return;
     const id = shortId();
-    if (id && id !== last) chrome.runtime.sendMessage({ type: "short", site }).catch(() => {});
+    if (id && id !== last) {
+      chrome.runtime.sendMessage({ type: "short", site }).catch(() => {});             // scrolled: a new short appeared
+      clearTimeout(watchTimer);
+      watchTimer = setTimeout(() => {                                                 // watched: still on screen 10 seconds later
+        if (document.visibilityState === "visible" && shortId() === id) chrome.runtime.sendMessage({ type: "watched" }).catch(() => {});
+      }, 10000);
+    } else if (!id) clearTimeout(watchTimer);
     last = id;
   }, 400);
 }

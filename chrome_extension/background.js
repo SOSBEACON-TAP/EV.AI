@@ -233,9 +233,20 @@ async function countVideo() {   // regular YouTube videos watched today (kept in
   flush();
 }
 
+async function countWatched() {   // a short that stayed on screen 10 seconds or more (EV AI keeps the count for the Insights report)
+  const day = today();
+  const { watched = {}, pending = {} } = await chrome.storage.local.get(["watched", "pending"]);
+  watched[day] = (watched[day] || 0) + 1;
+  for (const d of Object.keys(watched).sort().slice(0, -30)) delete watched[d];
+  pending.watched = (pending.watched || 0) + 1;
+  await chrome.storage.local.set({ watched, pending });
+  flush();
+}
+
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (!msg) return;
   if (msg.type === "short") countShort(msg.site);
+  else if (msg.type === "watched") countWatched();
   else if (msg.type === "video") countVideo();
   else if (msg.type === "state") { isPaused().then((paused) => sendResponse({ paused })); return true; }
   else if (msg.type === "pause") { setPaused(!!msg.on).then(() => sendResponse({ paused: !!msg.on })); return true; }

@@ -108,6 +108,7 @@ class InsightsDialog(QDialog):
 
     def __init__(self, parent=None):
         super().__init__(parent)
+        self._phone_days = None              # the phone's per-day numbers once it has answered
         self.setWindowTitle("App Usage Insights")
         self.setStyleSheet(dialog_stylesheet(user_prefs.get("theme")))
         # The window can be taller than a laptop screen, so everything sits in a scroll area and the window
@@ -155,6 +156,14 @@ class InsightsDialog(QDialog):
         root.addWidget(self._section("LAST 7 DAYS"))
         self._week = _DayBars()
         root.addWidget(self._week, 1)
+
+        root.addWidget(self._section("SHORTS  (scrolled = every short that came on screen, watched = on screen 10 seconds or more)"))
+        self._shorts_laptop = QLabel("")
+        self._shorts_laptop.setWordWrap(True)
+        root.addWidget(self._shorts_laptop)
+        self._shorts_phone = QLabel("Phone: connect it in Settings, Connected device, to see its shorts here.")
+        self._shorts_phone.setWordWrap(True)
+        root.addWidget(self._shorts_phone)
 
         root.addWidget(self._section("ON YOUR PHONE  (what you did there, today and this week)"))
         self._phone_note = QLabel("")
@@ -266,6 +275,8 @@ class InsightsDialog(QDialog):
         from datetime import datetime
         when = datetime.fromtimestamp(int(data.get("ts") or 0)).strftime("%d %b %H:%M")
         self._phone_note.setText(f"Phone summary from {when}.")
+        self._phone_days = days
+        self.refresh()
         today = days[-1]
         self._phone_today.set_rows([(n, float(sec), app_usage.fmt_duration(sec)) for n, sec in today.get("a", [])])
         self._phone_week.set_days([(d["d"], float(d.get("t", 0))) for d in days])
@@ -329,6 +340,16 @@ class InsightsDialog(QDialog):
         cats = app_usage.category_totals(period)
         self._cats.set_rows([(c, s, app_usage.fmt_duration(s)) for c, s in cats.items() if s > 0])
         self._week.set_days(app_usage.daily_totals(7))
+        try:
+            from core import parent_report, shorts
+            ds = parent_report._period_days(period)
+            sh, vd = shorts.range_counts(ds)
+            self._shorts_laptop.setText("Laptop: " + parent_report._count_words(sh, vd, shorts.range_watched(ds)))
+            if self._phone_days is not None:
+                ph = parent_report.phone_shorts_from(self._phone_days, period)
+                self._shorts_phone.setText("Phone: " + parent_report.phone_words(ph) if ph else "Phone: nothing sent yet.")
+        except Exception as e:
+            print(f"[EV AI] shorts line skipped: {e}")
 
     def _clear(self) -> None:
         if QMessageBox.question(self, "Clear history", "Delete all recorded app usage? This can't be undone.") \
