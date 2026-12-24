@@ -1,3 +1,11 @@
+EV AI 1.0.64 (build 103)
+
+NEW
+- Insights now shows shorts SCROLLED (every short that came on screen) and shorts WATCHED (still on screen after 10 seconds) for the laptop and for the phone: a new SHORTS section in the Insights window, and the email report (laptop and phone lines, and per day for the laptop). Chrome extension 1.14.4 counts the watched ones (reload it in chrome://extensions). The phone must be on Android 1.0.24 and connected.
+
+CHANGED
+- EV's avatar and core have a new look in the same family as the reactor you showed me, but its own: a glass disc with a rim lit red on one half and blue on the other, a ring of turning red and blue ticks, eight steel plates with lit slots, and the six EV logo rings turning inside around a white-blue core.
+
 EV AI 1.0.63 (build 102)
 
 FIXED

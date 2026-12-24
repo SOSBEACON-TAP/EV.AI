@@ -334,7 +334,7 @@ class AICoreWidget(QWidget):
             accent, red, blue = self.palette_colors()
 
             if self._face_key == "ev" and not self._ultron and not self._jarvis:
-                self._draw_ev_rings(painter, cx, cy, radius, accent, red, blue)
+                self._draw_ev_avatar(painter, cx, cy, radius, accent, red, blue)
             elif self._face_key == "jarvis" and not self._ultron:
                 self._draw_jarvis_reactor(painter, cx, cy, radius, QColor("#FFC400") if self._state != AIState.ERROR else accent)
             elif self._face_key == "overdrive" and not self._ultron:
@@ -799,6 +799,98 @@ class AICoreWidget(QWidget):
         painter.setPen(Qt.NoPen)
         painter.setBrush(core)
         painter.drawEllipse(QPointF(0, 0), radius * 0.1 * pulse, radius * 0.1 * pulse)
+        painter.restore()
+
+    def _draw_ev_avatar(self, painter, cx, cy, radius, accent, red, blue) -> None:
+        """EV's own reactor, in the same family as the other characters but unmistakably EV: a glass disc with a rim lit red on one
+        half and blue on the other, a ring of red and blue ticks turning one way, eight steel plates with lit slots turning the
+        other way, and in the middle the six rings of the EV logo, each turning on its own, around a white-blue core."""
+        from PySide6.QtGui import QPainterPath
+        t = self._ring_t
+        pulse = 0.5 + 0.5 * math.sin(self._pulse_phase * 2 * math.pi)
+        spin = t * 20.0
+        rc, bc = QColor(red), QColor(blue)
+        if self._state == AIState.ERROR:
+            rc = bc = QColor("#FF5252")
+        painter.save()
+        painter.translate(cx, cy)
+        painter.scale(radius / 120.0, radius / 120.0)
+        # two soft halos: red on the left, blue on the right
+        for col, dx in ((rc, -20), (bc, 20)):
+            halo = QRadialGradient(QPointF(dx, 0), 138)
+            c1 = QColor(col)
+            c1.setAlpha(int(44 + 34 * pulse))
+            halo.setColorAt(0.6, c1)
+            c2 = QColor(col)
+            c2.setAlpha(0)
+            halo.setColorAt(1.0, c2)
+            painter.setPen(Qt.NoPen)
+            painter.setBrush(QBrush(halo))
+            painter.drawEllipse(QPointF(dx, 0), 138, 138)
+        # dark glass disc
+        disc = QRadialGradient(QPointF(0, -18), 118)
+        disc.setColorAt(0.0, QColor(22, 28, 42))
+        disc.setColorAt(1.0, QColor(4, 7, 14))
+        painter.setBrush(QBrush(disc))
+        painter.setPen(QPen(QColor(150, 164, 184), 2.2))
+        painter.drawEllipse(QPointF(0, 0), 112, 112)
+        # the rim: one half red, one half blue, slowly turning
+        painter.setBrush(Qt.NoBrush)
+        for col, start in ((rc, 90), (bc, 270)):
+            pen = QPen(QColor(col.red(), col.green(), col.blue(), 235), 4.0)
+            pen.setCapStyle(Qt.FlatCap)
+            painter.setPen(pen)
+            painter.drawArc(QRectF(-106, -106, 212, 212), int((start + spin * 0.6) * 16), int(170 * 16))
+        # a ring of red and blue ticks, turning the other way
+        for n in range(36):
+            a = math.radians(n * 10 - spin * 0.8)
+            col = rc if n % 2 == 0 else bc
+            painter.setPen(QPen(QColor(col.red(), col.green(), col.blue(), 200), 2.2))
+            painter.drawLine(QPointF(95 * math.cos(a), 95 * math.sin(a)), QPointF(100 * math.cos(a), 100 * math.sin(a)))
+        # eight steel plates, each with a lit slot, turning slowly
+        rect_o, rect_i = QRectF(-88, -88, 176, 176), QRectF(-62, -62, 124, 124)
+        for n in range(8):
+            a0 = n * 45 - spin * 0.3
+            path = QPainterPath()
+            path.arcMoveTo(rect_o, -a0)
+            path.arcTo(rect_o, -a0, -33)
+            path.arcTo(rect_i, -a0 - 33, 33)
+            path.closeSubpath()
+            g = QRadialGradient(QPointF(0, 0), 88)
+            g.setColorAt(0.70, QColor(34, 44, 62))
+            g.setColorAt(1.0, QColor(96, 112, 138))
+            edge = rc if n % 2 == 0 else bc
+            painter.setPen(QPen(QColor(edge.red(), edge.green(), edge.blue(), 220), 1.5))
+            painter.setBrush(QBrush(g))
+            painter.drawPath(path)
+            m = math.radians(a0 + 16.5)
+            painter.setPen(QPen(QColor(edge.red(), edge.green(), edge.blue(), 240), 2.4))
+            painter.drawLine(QPointF(70 * math.cos(m), 70 * math.sin(m)), QPointF(80 * math.cos(m), 80 * math.sin(m)))
+        # the logo: six rings that each turn on their own, inside a dark well
+        painter.setBrush(QColor(4, 8, 16))
+        painter.setPen(QPen(QColor(120, 134, 156), 1.6))
+        painter.drawEllipse(QPointF(0, 0), 58, 58)
+        for which, rx, ry, tilt, turns in self._EV_RINGS:
+            colour = QColor(rc if which == 0 else bc)
+            colour.setAlpha(240)
+            painter.save()
+            painter.rotate(tilt + 360.0 * turns * t)
+            painter.setPen(QPen(colour, 2.2))
+            painter.setBrush(Qt.NoBrush)
+            painter.drawEllipse(QPointF(0, 0), 52 * rx, 52 * ry)
+            painter.setPen(Qt.NoPen)
+            painter.setBrush(colour)
+            painter.drawEllipse(QPointF(52 * rx, 0), 2.6, 2.6)
+            painter.restore()
+        # white-blue core
+        cr = 18 + 4 * pulse
+        core = QRadialGradient(QPointF(0, 0), cr)
+        core.setColorAt(0.0, QColor(255, 255, 255, 255))
+        core.setColorAt(0.5, QColor(190, 240, 255, 230))
+        core.setColorAt(1.0, QColor(120, 200, 255, 0))
+        painter.setPen(Qt.NoPen)
+        painter.setBrush(QBrush(core))
+        painter.drawEllipse(QPointF(0, 0), cr, cr)
         painter.restore()
 
     def _draw_core(self, painter, cx, cy, radius, accent):
