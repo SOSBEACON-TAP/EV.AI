@@ -814,19 +814,22 @@ class AICoreWidget(QWidget):
             rc = bc = QColor("#FF5252")
         painter.save()
         painter.translate(cx, cy)
-        painter.scale(radius / 120.0, radius / 120.0)
-        # two soft halos: red on the left, blue on the right
-        for col, dx in ((rc, -20), (bc, 20)):
-            halo = QRadialGradient(QPointF(dx, 0), 138)
+        # drawn a little smaller than the widget so the glow fades out completely inside it (a halo that reaches the
+        # edge of the widget is cut off in a straight line and looks like a picture)
+        painter.scale(radius / 120.0 * 0.86, radius / 120.0 * 0.86)
+        # two soft halos: red on the left, blue on the right (the farthest reach is 134 units * 0.86 = 115 of 120)
+        for col, dx in ((rc, -10), (bc, 10)):
+            halo = QRadialGradient(QPointF(dx, 0), 124)
             c1 = QColor(col)
-            c1.setAlpha(int(44 + 34 * pulse))
-            halo.setColorAt(0.6, c1)
+            c1.setAlpha(int(70 + 40 * pulse))
+            halo.setColorAt(0.0, c1)
+            halo.setColorAt(0.80, c1)
             c2 = QColor(col)
             c2.setAlpha(0)
             halo.setColorAt(1.0, c2)
             painter.setPen(Qt.NoPen)
             painter.setBrush(QBrush(halo))
-            painter.drawEllipse(QPointF(dx, 0), 138, 138)
+            painter.drawEllipse(QPointF(dx, 0), 124, 124)
         # dark glass disc
         disc = QRadialGradient(QPointF(0, -18), 118)
         disc.setColorAt(0.0, QColor(22, 28, 42))

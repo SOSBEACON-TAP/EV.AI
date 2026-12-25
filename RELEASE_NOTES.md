@@ -1,3 +1,8 @@
+EV AI 1.0.65 (build 104)
+
+FIXED
+- The glow around EV's new avatar is no longer cut off in a straight line at the edge of its picture. The red and blue light now fades out softly all the way around, so the avatar no longer looks like a flat picture.
+
 EV AI 1.0.64 (build 103)
 
 NEW
