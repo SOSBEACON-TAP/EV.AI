@@ -160,3 +160,38 @@ def clean_game_message(o) -> dict | None:
             return None
         out["pick"] = pick
     return out
+
+
+# --------------------------------------------------------------------------- imported HTML games
+MAX_HTML_BYTES = 20 * 1024 * 1024
+
+
+def _html_dir():
+    from pathlib import Path
+    from core import gamestats, userctx
+    d = userctx.resolve(gamestats._dir() / "html_games")
+    Path(d).mkdir(parents=True, exist_ok=True)
+    return Path(d)
+
+
+def list_html_games() -> list:
+    return sorted(p for p in _html_dir().glob("*.htm*") if p.is_file())
+
+
+def import_html_game(src) -> tuple:
+    """Copies an .html/.htm file into EV's games folder. Returns (path, "") or (None, reason)."""
+    from pathlib import Path
+    import shutil
+    src = Path(src)
+    if src.suffix.lower() not in (".html", ".htm") or not src.is_file():
+        return None, "Choose an .html file."
+    if src.stat().st_size > MAX_HTML_BYTES:
+        return None, "That file is too big (20 MB limit)."
+    safe = re.sub(r"[^A-Za-z0-9 _.-]", "_", src.name)[:80] or "game.html"
+    dest = _html_dir() / safe
+    n = 1
+    while dest.exists():
+        dest = _html_dir() / f"{Path(safe).stem}-{n}{Path(safe).suffix}"
+        n += 1
+    shutil.copyfile(src, dest)
+    return dest, ""

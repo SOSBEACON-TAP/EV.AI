@@ -241,11 +241,71 @@ class GamesDialog(QDialog):
             b = QPushButton(text)
             b.clicked.connect(fn)
             lay.addWidget(b)
+        lay.addWidget(_label("YOUR OWN GAMES", "sub"))
+        row2 = QHBoxLayout()
+        self.html_combo = QComboBox()
+        row2.addWidget(self.html_combo, 1)
+        play = QPushButton("Play")
+        play.clicked.connect(self._play_html)
+        rm = QPushButton("Remove")
+        rm.clicked.connect(self._remove_html)
+        row2.addWidget(play)
+        row2.addWidget(rm)
+        lay.addLayout(row2)
+        imp = QPushButton("IMPORT A GAME (.html file)")
+        imp.clicked.connect(self._import_html)
+        lay.addWidget(imp)
         lay.addStretch(1)
         close = QPushButton("Close")
         close.clicked.connect(self.close)
         lay.addWidget(close)
+        self._refresh_html()
         return page
+
+    def _refresh_html(self) -> None:
+        self.html_combo.clear()
+        try:
+            games = G.list_html_games()
+        except Exception:                                          # noqa: BLE001
+            games = []
+        for p in games:
+            self.html_combo.addItem(p.stem, str(p))
+        if not games:
+            self.html_combo.addItem("(none imported yet)", "")
+
+    def _import_html(self) -> None:
+        from PySide6.QtWidgets import QFileDialog
+        path, _f = QFileDialog.getOpenFileName(self, "Import a game", "", "HTML games (*.html *.htm)")
+        if not path:
+            return
+        dest, why = G.import_html_game(path)
+        if dest is None:
+            self._say(why)
+            return
+        self._refresh_html()
+        self.html_combo.setCurrentIndex(max(self.html_combo.findData(str(dest)), 0))
+        self._say(f"Imported {dest.stem}. Press Play.")
+
+    def _play_html(self) -> None:
+        path = self.html_combo.currentData()
+        if not path:
+            self._say("Import an .html game first.")
+            return
+        from PySide6.QtCore import QUrl
+        from PySide6.QtGui import QDesktopServices
+        QDesktopServices.openUrl(QUrl.fromLocalFile(path))
+        self._say("Opened in your browser.")
+
+    def _remove_html(self) -> None:
+        path = self.html_combo.currentData()
+        if path:
+            try:
+                from pathlib import Path
+                Path(path).unlink()
+            except OSError:
+                pass
+            self._refresh_html()
+            self._say("Removed.")
 
     def _opponent(self) -> tuple:
         data = self.opp.currentData()

@@ -1,3 +1,8 @@
+EV AI 1.0.68 (build 107)
+
+NEW
+- Games: IMPORT A GAME lets you pick any .html game file. EV keeps a copy in your games list, and Play opens it in your browser. Remove deletes the copy.
+
 EV AI 1.0.67 (build 106)
 
 NEW
