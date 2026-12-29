@@ -242,8 +242,10 @@ def _allowed_pending(p: Path) -> bool:
     return False
 
 
-def finish_pending_wipes() -> int:
-    """Run at start-up, before anything opens the files: removes what an earlier wipe couldn't. Returns how many."""
+def finish_pending_wipes(owner_exists: bool = False) -> int:
+    """Run at start-up, before anything opens the files: removes what an earlier wipe couldn't. Returns how many.
+    owner_exists: a new owner has registered since, so entries naming the classic (owner) files are forgotten, not deleted:
+    those paths now belong to someone else."""
     import json
     try:
         data = json.loads(_pending_file().read_text(encoding="utf-8"))
@@ -256,6 +258,8 @@ def finish_pending_wipes() -> int:
         p = Path(str(raw))
         if not _allowed_pending(p):
             continue                              # not ours to delete: forget it
+        if owner_exists and "users" not in p.parts:
+            continue                              # the owner's old file name, now the new owner's file
         if not p.exists() or _rm(p):
             done += 1
         else:

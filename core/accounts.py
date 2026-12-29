@@ -537,7 +537,10 @@ class Accounts:
         if err:
             raise AccountError("password", err)                 # the code is not used up by a weak new password
         with self._db() as con:
-            con.execute("UPDATE recovery_codes SET used=? WHERE user_id=? AND prefix=?", (self._now(), row["id"], prefix))
+            took = con.execute("UPDATE recovery_codes SET used=? WHERE user_id=? AND prefix=? AND used=0",
+                               (self._now(), row["id"], prefix)).rowcount
+            if took != 1:                                       # another attempt used this code a moment ago
+                raise bad
             self._set_password(con, row["id"], row, new_password)
             self._event(con, row["id"], "password_reset", "recovery code")
         self.end_all_sessions(row["id"])

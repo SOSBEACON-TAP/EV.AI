@@ -17,6 +17,9 @@ from ui.wrapcheck import WrapCheckBox
 from ui.theme import dialog_stylesheet
 
 
+from core import parent_report
+
+
 class _HBars(QWidget):
     """Horizontal bars: label on the left, bar, value on the right."""
 
@@ -328,6 +331,8 @@ class InsightsDialog(QDialog):
     def _section(text: str) -> QLabel:
         label = QLabel(text)
         label.setProperty("role", "section")
+        label.setWordWrap(True)                      # a long heading must wrap, not push the window wider than the screen
+        label.setMinimumWidth(0)
         return label
 
     def refresh(self) -> None:
@@ -336,7 +341,7 @@ class InsightsDialog(QDialog):
         total = sum(s for _, s in apps)
         self._total.setText(f"Total: {app_usage.fmt_duration(total)}")
         self._apps.set_rows([(app_usage.friendly(a), s, app_usage.fmt_duration(s)) for a, s in apps[:8]])
-        self._sites.set_rows([(h, sec, app_usage.fmt_duration(sec)) for h, sec in app_usage.site_totals(period)[:8]])
+        self._sites.set_rows([(parent_report.site_name(h), sec, app_usage.fmt_duration(sec)) for h, sec in app_usage.site_totals(period)[:8]])
         cats = app_usage.category_totals(period)
         self._cats.set_rows([(c, s, app_usage.fmt_duration(s)) for c, s in cats.items() if s > 0])
         self._week.set_days(app_usage.daily_totals(7))

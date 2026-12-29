@@ -6,7 +6,8 @@ chat summary and game profiles come back. Built on Supabase (free), over plain H
 
 Privacy, in plain words:
   * Everything is ENCRYPTED ON THIS PC (AES-256-GCM, key made from your email + password) before it is uploaded.
-    The server only ever stores unreadable text, so even the database owner cannot read your chats.
+    The server stores only encrypted text. NOTE: the same password is also sent to Supabase to sign in, so the person who
+    runs the Supabase project could in principle derive the key; the backup protects you from everyone else.
   * Because of that, if you FORGET your password the old data cannot be recovered (a reset gives an empty account).
   * API keys, tokens, PINs, Karen rules, locations and device codes are never uploaded.
   * Nothing is uploaded unless you sign in. Sign out stops syncing.

@@ -675,7 +675,7 @@ class SettingsDialog(QDialog):
         root.addWidget(_section_title("ACCOUNT & SYNC"))
         root.addWidget(_note_label("Sign in with an email and password on any PC and your settings, remembered facts, chat "
                                    "summary and game profiles come back. Everything is encrypted on this PC before upload, so "
-                                   "nobody else can read it. If you forget the password the old data cannot be recovered. "
+                                   "people without your password cannot read it. If you forget the password the old data cannot be recovered. "
                                    "API keys, PINs, Karen rules and locations are never uploaded."))
         from core import cloud as _cloud
         self._cloud = _cloud.get()

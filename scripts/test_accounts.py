@@ -1205,6 +1205,42 @@ def test_late_k_cloud_choice_and_lockout_messages():
     check(not res.ok and res.code == "locked", "…nor fix the cloud link")
 
 
+def test_late_l_review_fixes():
+    print("flow: fixes from the security review")
+    _isolate()
+    pc = Pc(FakeSupabase())
+    flow = pc.start()
+    _signup(flow)
+    d = userctx.data_dir()
+    (d / "contacts.json").write_text("{}")
+    real_unlink = Path.unlink
+
+    def locked(self, *a, **k):
+        if self.name == "contacts.json":
+            raise PermissionError("in use")
+        return real_unlink(self, *a, **k)
+    Path.unlink = locked
+    try:
+        flow.delete_account(PW)
+    finally:
+        Path.unlink = real_unlink
+    f2 = pc.start()
+    nxt = _signup(f2, email="new.owner@gmail.com", name="New Owner", password="Quartz-Meadow-58", answers={}).account
+    (userctx.data_dir() / "contacts.json").write_text('{"mine": 1}')
+    pc.start()
+    check(nxt.is_owner and (userctx.data_dir() / "contacts.json").read_text() == '{"mine": 1}',
+          "a leftover from a deleted owner is never deleted from a new owner's files")
+    # a recovery code works once even when two tries happen together
+    f3 = pc.start()
+    codes = f3.db.new_recovery_codes(nxt.id)
+    f3.db.use_recovery_code("new.owner@gmail.com", codes[0], "Another-Pass-9911")
+    try:
+        f3.db.use_recovery_code("new.owner@gmail.com", codes[0], "Third-Pass-8822")
+        check(False, "a used recovery code must not work again")
+    except Exception:
+        check(True, "a used recovery code does not work again")
+
+
 def main():
     for t in (test_inputs, test_register_login, test_sessions, test_recovery, test_google_identity, test_profile, test_userctx):
         t()

@@ -34,7 +34,8 @@ def _range_text(period: str) -> str:
 # Website and app names are written the way people say them, never as web addresses: mail apps turn anything that looks like an
 # address (docs.google.com) into a blue link, and the report should read as plain words.
 _SITES = {"youtube.com": "YouTube", "web.whatsapp.com": "WhatsApp Web", "whatsapp.com": "WhatsApp", "meet.google.com": "Google Meet",
-          "docs.google.com": "Google Docs", "drive.google.com": "Google Drive", "mail.google.com": "Gmail", "google.com": "Google",
+          "docs.google.com": "Google Docs", "drive.google.com": "Google Drive", "sheets.google.com": "Google Sheets", "slides.google.com": "Google Slides",
+          "calendar.google.com": "Google Calendar", "mail.google.com": "Gmail", "google.com": "Google",
           "classroom.google.com": "Google Classroom", "instagram.com": "Instagram", "facebook.com": "Facebook", "x.com": "X",
           "twitter.com": "X", "reddit.com": "Reddit", "wikipedia.org": "Wikipedia", "en.wikipedia.org": "Wikipedia",
           "github.com": "GitHub", "chatgpt.com": "ChatGPT", "claude.ai": "Claude", "netflix.com": "Netflix",

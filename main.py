@@ -254,15 +254,11 @@ def main() -> int:
             traceback.print_exc()
             if not state["started"]:
                 from PySide6.QtWidgets import QMessageBox as _MB
-                _MB.warning(None, "EV AI", f"The sign-in screen couldn't open ({e}).\n\nEV AI is starting without signing in "
-                                           "this time. Please report this so it can be fixed.")
-                try:
-                    from core import account_flow, userctx
-                    account_flow.set_current(None)
-                    userctx.clear()
-                except Exception:
-                    pass
-                _begin()
+                _MB.critical(None, "EV AI", f"The sign-in screen couldn't open ({e}).\n\nEV AI will close so your data stays "
+                                            "protected. Please report this. To open EV AI anyway, start it with --skip-login "
+                                            "(anyone using this Windows account can do that).")
+                app.quit()
+                sys.exit(1)
 
     # Make Ctrl+C in the terminal close EV AI cleanly instead of hitting
     # mid-frame inside a Qt paint call (which used to leave a dangling

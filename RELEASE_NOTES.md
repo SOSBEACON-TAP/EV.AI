@@ -6,10 +6,14 @@ NEW
 - Passwords are never stored, only a salted slow hash. Five wrong tries lock the account for a short, growing time. You get 8 one-use recovery codes, and can also reset with Google or a code emailed by the cloud account.
 - Optional encrypted cloud backup (Supabase) with the same Gmail and password: sign in on another PC and your account and settings come back. It is locked with your password, so if you lose both password and recovery codes the backup cannot be read.
 - Settings > YOUR EV ACCOUNT: edit your profile and photo, height and weight (only with your yes), change or add a password, make new recovery codes, fix or turn off the cloud backup, download a copy of your data, delete your account and everything saved for it, sign out.
-- If the sign-in screen ever fails to open, EV AI tells you and starts without it. Starting it with --skip-login (or EV_AI_SKIP_LOGIN=1) also skips it.
+- If the sign-in screen ever fails to open, EV AI tells you and closes so your data stays protected. Starting it with --skip-login (or EV_AI_SKIP_LOGIN=1) opens it without signing in; anyone using your Windows account can do that.
+- The cloud backup is encrypted on your PC; note that your password is also what you sign in to the cloud with, so it protects the backup from everyone except whoever runs that cloud project.
+
+FIXED
+- Insights: long headings wrap instead of widening the window, so nothing is cut off at the right edge, and top websites show names (Google Meet, YouTube) instead of addresses.
 
 CHANGED
-- USB copies of EV AI never carry other people's accounts or sign-ins.
+- USB copies of EV AI never carry other people's accounts, sign-ins, or (without the secrets option) your cloud key and Google token.
 
 EV AI 1.0.65 (build 104)
 

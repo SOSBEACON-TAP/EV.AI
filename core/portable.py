@@ -14,6 +14,7 @@ from pathlib import Path
 
 # folders / files inside data\\ that are personal and only copied when asked
 _SECRET_DATA = {"face_auth", "whatsapp_profile", "browser_profile", "screenshots"}
+_SECRET_FILES = {"cloud_session.json", "google_token.json", "session.bin"}      # keys and sign-in tokens
 _NEVER = {"update_stage", "apply_update.bat", "update_busy.txt", "update_pending.json", "compute.json"}
 
 
@@ -58,6 +59,8 @@ def _walk(src: Path, include_secrets: bool):
         if _other_people(parts, owner):
             continue
         if parts[0] == "data" and len(parts) > 1 and parts[1] in _SECRET_DATA and not include_secrets:
+            continue
+        if parts[0] == "data" and parts[-1] in _SECRET_FILES and not include_secrets:
             continue
         if parts[0] == ".env" and not include_secrets:
             continue

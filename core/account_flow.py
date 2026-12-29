@@ -136,7 +136,7 @@ class Flow:
         """What to show first: 'first_run' (no accounts yet), 'resume' (a remembered sign-in is still valid, already
         signed in) or 'login'."""
         try:
-            userctx.finish_pending_wipes()               # files an earlier deletion couldn't remove while they were open
+            userctx.finish_pending_wipes(bool(self.db.get_meta("owner_id")))  # files an earlier deletion couldn't remove while they were open
         except Exception:                                # noqa: BLE001
             pass
         if not self.db.has_users():
@@ -364,18 +364,19 @@ class Flow:
         into this PC, then the merged copy is uploaded under the new key. (Returns ok, and a sentence when it failed.)"""
         from core import cloud as _cloud
         try:
-            ok, remote, _m = cloud.pull()
-            if ok and remote:
-                _cloud.apply(remote)
-        except Exception:                                          # noqa: BLE001
-            pass
+            ok, remote, msg = cloud.pull()
+        except Exception as e:                                     # noqa: BLE001
+            ok, remote, msg = False, None, str(e)
+        if not ok:                                                 # never overwrite a backup that couldn't be read first
+            return False, "The existing cloud backup couldn't be read, so nothing was changed. " + (msg or "Try again online.")
+        if remote:
+            _cloud.apply(remote)
         ok, msg = cloud.change_password(new_password)
         if not ok:
             return False, msg
-        try:
-            cloud.push(_cloud.collect())
-        except Exception:                                          # noqa: BLE001
-            pass
+        pushed, why = cloud.push(_cloud.collect())
+        if not pushed:                                             # the backup is still under the old key: say so, relink later
+            return False, "The cloud password changed but the backup couldn't be uploaded yet (" + (why or "offline") + ")."
         return True, ""
 
     def check_password(self, email: str, full_name: str, password: str) -> str:
