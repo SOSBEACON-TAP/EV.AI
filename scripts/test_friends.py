@@ -40,6 +40,14 @@ assert [h["who"] for h in a.history(fa)] == ["me", "them"]
 c = a.start_call(fa); assert c["url"] == "https://meet.jit.si/" + c["room"] and c["room"].startswith("evcall-")
 ev = b.poll(); assert ev[0]["type"] == "call" and ev[0]["room"] == c["room"]
 b.decline_call(fb, c["room"]); assert a.poll()[0]["type"] == "declined"
+# friend games: moves travel sealed, junk is dropped
+inv = {"g": "ttt", "op": "invite", "id": "0a1b2c3d"}
+assert a.send_game(fa, inv)["status"] == "sent" and "error" in a.send_game(fa, {"g": "ttt", "op": "move", "id": "0a1b2c3d", "cell": 9})
+assert not any("0a1b2c3d" in e["message"] for e in relay.log)
+ev = b.poll(); assert ev == [{"type": "game", "fid": fb, "name": "Asha", "game": inv}], ev
+assert b.send_game(fb, {"g": "ttt", "op": "move", "id": "0a1b2c3d", "cell": 4})["status"] == "sent"
+assert a.poll()[0]["game"]["cell"] == 4 and a.poll() == []
+assert "error" in a.send_game("nobody", inv)
 # a stranger who knows the topic but not the key cannot inject
 x = F.Friends(d / "x.json", relay.user()); x.ensure_identity("Eve")
 topic = a.d["friends"][fa]["topic"]; relay.user().post(topic, "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"); assert a.poll() == []

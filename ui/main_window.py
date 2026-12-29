@@ -358,6 +358,7 @@ class MainWindow(QMainWindow):
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QScrollArea.NoFrame)
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        scroll.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)           # no bar to see; the mouse wheel still scrolls
         scroll.setWidget(central)
         self.setCentralWidget(scroll)
 
@@ -376,6 +377,8 @@ class MainWindow(QMainWindow):
                          "QScrollBar::handle:vertical { background: rgba(120,160,200,90); border-radius: 3px; min-height: 30px; } "
                          "QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }")
         sa.viewport().setAutoFillBackground(False)
+        from ui.fitwidth import fit
+        fit(col)                                                   # nothing in a side column may be wider than the column
         sa.setWidget(col)
         sa.setMinimumHeight(120)
         return sa
@@ -386,6 +389,14 @@ class MainWindow(QMainWindow):
         bar.setFixedHeight(56)
         layout = QHBoxLayout(bar)
         layout.setContentsMargins(20, 0, 20, 0)
+
+        self.mute_btn = QPushButton()
+        self.mute_btn.setObjectName("SettingsButton")      # same look as the gear, follows the theme
+        self.mute_btn.setFixedSize(32, 32)
+        self.mute_btn.clicked.connect(self._toggle_mute)
+        layout.addWidget(self.mute_btn)
+        layout.addSpacing(10)
+        self._refresh_mute_btn()
 
         try:                                   # the EV logo: six rings that each turn on their own
             from ui.startup_screen import _SpinLogo
@@ -410,6 +421,19 @@ class MainWindow(QMainWindow):
 
         return bar
 
+    def _refresh_mute_btn(self) -> None:
+        on = bool(user_prefs.get("speak_replies"))
+        self.mute_btn.setText("🔊" if on else "🔇")
+        self.mute_btn.setToolTip("Mute EV's voice" if on else "EV is muted - click to turn the voice back on")
+
+    def _toggle_mute(self) -> None:
+        """Left-corner mute button: switch EV's spoken replies off/on (and shut it up right now)."""
+        muting = bool(user_prefs.get("speak_replies"))
+        user_prefs.set_value("speak_replies", not muting)
+        if muting and self._speech_worker is not None and self._speech_worker.isRunning():
+            self._speech_worker.stop_speaking()
+        self._refresh_mute_btn()
+
     def _open_settings(self) -> None:
         dialog = SettingsDialog(self)
         dialog.always_on_top_changed.connect(self.set_always_on_top)
@@ -423,6 +447,7 @@ class MainWindow(QMainWindow):
         dialog.look_changed.connect(self._apply_window_look)
         dialog.home_layout_changed.connect(self.apply_home_layout)
         dialog.exec()
+        self._refresh_mute_btn()
 
     # ------------------------------------------------------------------
     # Quick Actions, Focus Mode, personalization, clipboard helpers
@@ -950,20 +975,15 @@ class MainWindow(QMainWindow):
         self._karen = karenmod.Karen()
         gm_panel = glass_panel(accent="gold")
         gm_lay = QVBoxLayout(gm_panel)
-        gm_back = HoverButton("← BACK TO EV")
-        gm_back.clicked.connect(self._toggle_game)
-        gm_lay.addWidget(gm_back)
         gm_lay.addWidget(GamePanel())
         self._game_panel = gm_panel.findChild(GamePanel)
         self._game_panel.say.connect(lambda t: self._deliver_reply(t))
+        self._game_panel.games_requested.connect(self._open_games)
         gm_panel.setVisible(False)
         self._game_left = gm_panel
         layout.addWidget(gm_panel)
         kp_panel = glass_panel(accent="gold")
         kp_lay = QVBoxLayout(kp_panel)
-        kp_back = HoverButton("← BACK TO EV")
-        kp_back.clicked.connect(self._toggle_karen)
-        kp_lay.addWidget(kp_back)
         kp_lay.addWidget(KarenPanel(self._karen))
         self._karen_panel = kp_panel.findChild(KarenPanel)
         self._karen_panel.say.connect(lambda t: self._deliver_reply(t))
@@ -1390,6 +1410,15 @@ class MainWindow(QMainWindow):
                 self._deliver_reply(f"Message from {n}: {e['text'][:200]}")
             elif e["type"] == "declined":
                 self._append_conversation("EV", f"{n} declined your call.")
+            elif e["type"] == "game":
+                g = e["game"]
+                dlg = getattr(self, "_games_dlg", None)
+                if g["op"] == "invite":
+                    from core import minigames
+                    self._deliver_reply(f"{n} wants to play {minigames.GAME_TITLES[g['g']]} with you.")
+                    dlg = self._open_games()
+                if dlg is not None:
+                    dlg.on_game_event(e)
             elif e["type"] == "call":
                 if getattr(self, "_ringing", False):
                     continue
@@ -1409,6 +1438,21 @@ class MainWindow(QMainWindow):
                         friends.get().decline_call(e["fid"], e["room"])
                 finally:
                     self._ringing = False
+
+    def _open_games(self):
+        """The games window (Game mode). One window, kept so a friend's moves always reach it."""
+        from ui.games_dialog import GamesDialog
+        if getattr(self, "_games_dlg", None) is None:
+            self._games_dlg = GamesDialog(self)
+            self._games_dlg.active_changed.connect(self._games_active)
+        self._games_dlg.show()
+        self._games_dlg.raise_()
+        self._games_dlg.activateWindow()
+        return self._games_dlg
+
+    def _games_active(self, on: bool) -> None:
+        """While a friend game runs, look for moves every 2 s instead of every 8 s."""
+        self._friend_timer.setInterval(2000 if on else 8000)
 
     def _open_devices(self) -> None:
         from ui.devices_dialog import DevicesDialog
@@ -1966,12 +2010,27 @@ class MainWindow(QMainWindow):
         if self._style_char != "friday":
             self._preview_title.setVisible(False)
             self._preview.setVisible(False)
-        for i, (label, action) in enumerate(tools):
+        self._char_grid.setColumnStretch(0, 1)
+        self._char_grid.setColumnStretch(1, 1)
+        row, col = 0, 0
+        for label, action in tools:
             b = HoverButton(label.upper())
             b.setMinimumHeight(30)
+            b.setMinimumWidth(0)
+            b.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)
+            b.setToolTip(label)
             b.setStyleSheet(_COMPACT_BTN)
             b.clicked.connect(lambda _=False, a=action: self._on_mode_tool(a))
-            self._char_grid.addWidget(b, i // 2, i % 2)
+            if len(label) > 14:                                   # a long name gets the whole row so it is never cut off
+                if col:
+                    row, col = row + 1, 0
+                self._char_grid.addWidget(b, row, 0, 1, 2)
+                row += 1
+            else:
+                self._char_grid.addWidget(b, row, col)
+                col += 1
+                if col == 2:
+                    row, col = row + 1, 0
 
     def _on_mode_tool(self, action: str) -> None:
         if action in self._CYCLES:
@@ -2651,7 +2710,7 @@ class MainWindow(QMainWindow):
             self._quick_panel.setVisible(not on)
             self._ultron_left.setVisible(on)
             # the radar column must never show a scroll bar: it is built to fit
-            self._right_scroll.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff if on else Qt.ScrollBarAsNeeded)
+            self._right_scroll.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
             self._metrics_panel.setVisible(not on)      # the clock panel makes way so every tool fits without scrolling
             self._ultron_right.setVisible(on)
         S("panels", panels)

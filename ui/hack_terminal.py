@@ -233,6 +233,40 @@ _JSCRIPT_SHIM = ("var console = { log: function () { var a = []; for (var i = 0;
                  "WScript.Echo(a.join(' ')); } }; console.info = console.warn = console.error = console.log;\n")
 
 
+_GREEN_BOX = ("QMessageBox, QInputDialog, QDialog { background: #04120a; } "
+              "QLabel { color: #6dffb0; font-family: Consolas, 'Cascadia Mono', monospace; font-size: 12px; } "
+              "QTextEdit, QPlainTextEdit { background: #020b06; color: #6dffb0; border: 1px solid #1f8f55; "
+              "font-family: Consolas, monospace; font-size: 12px; } "
+              "QPushButton { background: #06210f; color: #6dffb0; border: 1px solid #1f8f55; border-radius: 8px; "
+              "padding: 8px 22px; min-width: 70px; letter-spacing: 1px; } "
+              "QPushButton:hover { background: #0b3a1d; border: 1px solid #3dff94; } "
+              "QPushButton:default { border: 1px solid #3dff94; }")
+
+
+def ask_green(parent, title: str, text: str, yes: str = "Yes", no: str = "Cancel") -> bool:
+    """A yes/cancel question in the green terminal colours (used for 'Run this code?')."""
+    box = QMessageBox(parent)
+    box.setWindowTitle(title)
+    box.setText(text)
+    box.setIcon(QMessageBox.Question)
+    box.setStyleSheet(_GREEN_BOX)
+    yes_btn = box.addButton(yes, QMessageBox.AcceptRole)
+    box.addButton(no, QMessageBox.RejectRole)
+    box.exec()
+    return box.clickedButton() is yes_btn
+
+
+def needs_input(code: str, lang: str) -> bool:
+    """True when the program waits for the person to type something (input(), Read-Host, set /p, readline)."""
+    if lang == "python":
+        return bool(re.search(r"\binput\s*\(", code))
+    if lang == "powershell":
+        return bool(re.search(r"Read-Host", code, re.I))
+    if lang == "batch":
+        return bool(re.search(r"set\s+/p", code, re.I))
+    return bool(re.search(r"readline|process\.stdin", code))
+
+
 class HackCore(QObject):
     """The security engine. Output goes out through signals so any screen can show it."""
     line = Signal(str, str)            # text, level (ok/info/warn/bad)
@@ -540,6 +574,9 @@ class HackCore(QObject):
                 loc = {"lat": float(lat), "lon": float(lon), "city": user_prefs.get("home_name") or "your saved place",
                        "region": "", "country": "", "source": "saved"}
             if not loc:
+                progress("Asking your browser for your position (Google location: choose Allow when it asks)")
+                loc = places.browser_location()
+            if not loc:
                 progress("Asking Windows for your position (Wi-Fi / GPS)")
                 loc = places.windows_location()
             if not loc:
@@ -559,7 +596,9 @@ class HackCore(QObject):
                 self._line("[LOCATION] Couldn't work out your position (no internet?).", "warn")
             else:
                 src = loc.get("source")
-                if src == "windows":
+                if src == "google":
+                    self._line(f"[LOCATION] Google location from your browser, accurate to about {int(loc.get('accuracy', 0))} m", "ok")
+                elif src == "windows":
                     self._line(f"[LOCATION] Windows position, accurate to about {int(loc.get('accuracy', 0))} m", "ok")
                 elif src in ("saved", "typed"):
                     self._line(f"[LOCATION] {loc['city']} (the place you set)", "info")
@@ -576,8 +615,7 @@ class HackCore(QObject):
             self._line(f"[CMD] folder: {self.shell.cwd}   (type > then a command, for example > ipconfig)", "info")
             return
         if shellmod.is_dangerous(cmd):
-            if QMessageBox.warning(self.w, "Run this command?", f"This command can delete data or change the system:\n\n{cmd}\n\nRun it?",
-                                   QMessageBox.Yes | QMessageBox.Cancel, QMessageBox.Cancel) != QMessageBox.Yes:
+            if not ask_green(self.w, "Run this command?", f"This command can delete data or change the system:\n\n{cmd}\n\nRun it?"):
                 self._line("[CMD] Cancelled.", "warn")
                 return
         self._line(f"{self.shell.cwd}> {cmd}", "info")
@@ -696,7 +734,7 @@ class HackCore(QObject):
             on_fail("No AI key is set, so I can't write code. Add a key in Settings.")
             return
         prompt = ("You are ULTRON inside EV AI, writing code for its owner. Write exactly the code that was asked for. "
-                  "Use the language they name (Python if they don't say). Python code must use only the standard library: no pip installs, no third-party modules, no input() prompts. JavaScript must be written in old ES5 style (var, function expressions, no arrow functions, no template literals, no require) and print with console.log: it runs in the script engine built into Windows. Reply with the complete, working code first, as plain "
+                  "Use the language they name (Python if they don't say). Python code must use only the standard library: no pip installs, no third-party modules. input() is fine when the request needs the user's own value (they are asked to type it before it runs). JavaScript must be written in old ES5 style (var, function expressions, no arrow functions, no template literals, no require) and print with console.log: it runs in the script engine built into Windows. Reply with the complete, working code first, as plain "
                   "text with NO markdown fences, then a blank line and at most three short plain lines on how to run it. "
                   "Refuse to write malware, ransomware, credential stealers, exploits or anything meant to attack systems the "
                   "owner doesn't control; say so in one line instead.\n\nREQUEST:\n" + request[:3000])
@@ -725,7 +763,7 @@ class HackCore(QObject):
 
     def run_code(self, code: str, on_done, on_fail) -> bool:
         """Runs a piece of code from a temporary file (Python, Node, PowerShell or batch) and returns its output.
-        Asks first. Stops it after 30 seconds. Never feeds it keyboard input."""
+        Asks first. Stops it after 30 seconds. Programs that ask for input get the values the person types first."""
         import os
         import shutil
         import subprocess
@@ -757,9 +795,19 @@ class HackCore(QObject):
             on_fail(f"I can't run {lang} code here: it needs {lang} on this PC, which isn't installed. Python, JavaScript (old style), PowerShell and batch code run without installing anything.")
             return False
         preview = "\n".join(code.strip().splitlines()[:12])
-        if QMessageBox.question(self.w, "Run this code?", f"This will run as {lang} on your PC:\n\n{preview}\n\nRun it?",
-                                QMessageBox.Yes | QMessageBox.Cancel, QMessageBox.Cancel) != QMessageBox.Yes:
+        if not ask_green(self.w, "Run this code?", f"This will run as {lang} on your PC:\n\n{preview}\n\nRun it?"):
             return False
+        typed = None
+        if needs_input(code, lang):                   # the program asks for values: take them now, one per line
+            dlg = QInputDialog(self.w)
+            dlg.setWindowTitle("Your input")
+            dlg.setLabelText("This program asks you to type something. Enter each value on its own line, in the order it asks:")
+            dlg.setOption(QInputDialog.UsePlainTextEditForTextInput, True)
+            dlg.setStyleSheet(_GREEN_BOX)
+            dlg.resize(460, 300)
+            if not dlg.exec():
+                return False
+            typed = dlg.textValue().rstrip("\n") + "\n"
 
         def work(_p):
             folder = tempfile.mkdtemp(prefix="ultron_run_")
@@ -769,7 +817,8 @@ class HackCore(QObject):
             flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
             try:
                 r = subprocess.run(cmd + [path], cwd=folder, capture_output=True, text=True, timeout=30,
-                                   stdin=subprocess.DEVNULL, creationflags=flags, errors="replace")
+                                   input=typed, stdin=None if typed is not None else subprocess.DEVNULL,
+                                   creationflags=flags, errors="replace")
                 out = (r.stdout or "") + (("\n" + r.stderr) if r.stderr else "")
                 return (out.strip() or "(no output)")[:8000] + f"\n[finished, exit code {r.returncode}]"
             except subprocess.TimeoutExpired:
@@ -782,8 +831,7 @@ class HackCore(QObject):
     def run_command(self, cmd: str, on_done, on_fail) -> bool:
         """Runs one Windows command and hands the output to on_done. Asks first if it can delete data or change the system."""
         if shellmod.is_dangerous(cmd):
-            if QMessageBox.warning(self.w, "Run this command?", f"This command can delete data or change the system:\n\n{cmd}\n\nRun it?",
-                                   QMessageBox.Yes | QMessageBox.Cancel, QMessageBox.Cancel) != QMessageBox.Yes:
+            if not ask_green(self.w, "Run this command?", f"This command can delete data or change the system:\n\n{cmd}\n\nRun it?"):
                 return False
         self._quiet_job(lambda _p: self.shell.run(cmd), lambda r: on_done(str(r)), on_fail)
         return True

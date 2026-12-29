@@ -79,6 +79,104 @@ def windows_location(timeout: float = 15) -> dict | None:
     return {"lat": lat, "lon": lon, "city": "your position", "region": "", "country": "", "accuracy": acc, "source": "windows"}
 
 
+_BROWSER_PAGE = """<!doctype html><meta charset="utf-8"><title>EV AI location</title>
+<body style="font-family:Segoe UI,sans-serif;background:#0a1626;color:#e8f6ff;padding:40px">
+<h2>EV AI would like your location</h2>
+<p id="m">Choose Allow in the box your browser shows. Chrome finds you with Google's location service (Wi-Fi), usually within a few
+metres to a few hundred. Nothing is sent anywhere except back to EV AI on this PC.</p>
+<script>
+var token = "__TOKEN__";
+function send(o) {
+  fetch("/pos?t=" + token, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(o)})
+    .then(function () { document.getElementById("m").textContent = o.error ? "Not shared (" + o.error + "). You can close this tab."
+                                                                           : "Done. EV AI has your position. You can close this tab."; });
+}
+navigator.geolocation.getCurrentPosition(
+  function (p) { send({lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy}); },
+  function (e) { send({error: e.message || "denied"}); },
+  {enableHighAccuracy: true, timeout: 40000, maximumAge: 0});
+</script>"""
+
+_browser_cache: dict = {"at": 0.0, "loc": None}
+
+
+def browser_location(timeout: float = 75, open_browser=None) -> dict | None:
+    """Asks the person's browser for their position (Chrome uses Google's location service). A one-time page on this PC's
+    own loopback address is opened; the browser shows its Allow box, and the answer comes straight back here. Returns the
+    position, or None when it was declined, timed out, or no browser opened. The last answer is reused for 10 minutes."""
+    import http.server
+    import secrets
+    import time
+    import webbrowser
+    now = time.time()
+    if _browser_cache["loc"] and now - _browser_cache["at"] < 600:
+        return dict(_browser_cache["loc"])
+    token = secrets.token_urlsafe(16)
+    got: dict = {}
+
+    class H(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def _ok_host(self) -> bool:
+            return (self.headers.get("Host") or "").split(":")[0] in ("127.0.0.1", "localhost")
+
+        def _tok(self) -> bool:
+            return urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).get("t", [""])[0] == token
+
+        def do_GET(self):
+            if not (self._ok_host() and self._tok()):
+                self.send_response(403)
+                self.end_headers()
+                return
+            page = _BROWSER_PAGE.replace("__TOKEN__", token).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(page)
+
+        def do_POST(self):
+            if not (self._ok_host() and self._tok()):
+                self.send_response(403)
+                self.end_headers()
+                return
+            try:
+                size = min(int(self.headers.get("Content-Length") or 0), 2000)
+                got.update(json.loads(self.rfile.read(size).decode() or "{}"))
+            except ValueError:
+                pass
+            self.send_response(204)
+            self.end_headers()
+
+    try:
+        srv = http.server.HTTPServer(("127.0.0.1", 0), H)
+    except OSError:
+        return None
+    srv.timeout = 0.5
+    url = f"http://127.0.0.1:{srv.server_address[1]}/?t={token}"
+    try:
+        (open_browser or webbrowser.open)(url)
+    except Exception:
+        srv.server_close()
+        return None
+    end = time.time() + timeout
+    try:
+        while time.time() < end and not got:
+            srv.handle_request()
+    finally:
+        srv.server_close()
+    try:
+        lat, lon, acc = float(got["lat"]), float(got["lon"]), float(got.get("acc") or 0)
+    except (KeyError, TypeError, ValueError):
+        return None
+    if not (-90 <= lat <= 90 and -180 <= lon <= 180) or (lat == 0 and lon == 0):
+        return None
+    loc = {"lat": lat, "lon": lon, "city": "your position", "region": "", "country": "", "accuracy": acc, "source": "google"}
+    _browser_cache.update(at=time.time(), loc=loc)
+    return dict(loc)
+
+
 def geocode(text: str, timeout: float = 10) -> dict | None:
     """Turn a place name the user typed ('Anna Nagar, Chennai') into a position (OpenStreetMap Nominatim)."""
     try:

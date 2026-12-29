@@ -299,6 +299,21 @@ class Friends:
         self._remember(fid, "me", text)
         return {"status": "sent", "to": f["name"]}
 
+    def send_game(self, fid: str, msg: dict) -> dict:
+        """Sends one move of a friend game (see core/minigames.py). Only well-formed game messages go out."""
+        from core import minigames
+        clean = minigames.clean_game_message(msg)
+        if clean is None:
+            return {"error": "That is not a game move."}
+        try:
+            f, key = self._conv(fid)
+            self.net.post(f["topic"], self._seal(key, {"t": "game", "from": self.d["me"]["id"], **clean}))
+        except FriendError as e:
+            return {"error": str(e)}
+        except Exception as e:
+            return {"error": f"Couldn't send: {e}"}
+        return {"status": "sent", "to": f["name"]}
+
     def start_call(self, fid: str) -> dict:
         try:
             f, key = self._conv(fid)
@@ -410,6 +425,12 @@ class Friends:
                     return {"type": "message", "fid": fid, "name": f["name"], "text": text}
                 if t == "call" and _ROOM_RE.match(str(o.get("room", ""))) and self.clock() - float(ev_time) < 60:
                     return {"type": "call", "fid": fid, "name": f["name"], "room": o["room"]}
+                if t == "game" and self.clock() - float(ev_time) < 300:
+                    from core import minigames
+                    g = minigames.clean_game_message(o)
+                    if g is not None:
+                        return {"type": "game", "fid": fid, "name": f["name"], "game": g}
+                    return None
                 if t == "decline" and _ROOM_RE.match(str(o.get("room", ""))):
                     return {"type": "declined", "fid": fid, "name": f["name"], "room": o["room"]}
                 return None

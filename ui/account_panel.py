@@ -81,8 +81,18 @@ class EVAccountDialog(QDialog):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setWindowTitle("Your EV account")
-        self.setMinimumSize(640, 620)
-        self.resize(720, 760)
+        avail = None
+        try:
+            from PySide6.QtGui import QGuiApplication
+            scr = QGuiApplication.primaryScreen()
+            avail = scr.availableGeometry() if scr is not None else None
+        except Exception:                                          # noqa: BLE001
+            pass
+        w, h = 720, 760
+        if avail is not None:                                      # never bigger than the screen
+            w, h = min(w, avail.width() - 60), min(h, avail.height() - 80)
+        self.setMinimumSize(min(560, w), min(520, h))
+        self.resize(w, h)
         self.setStyleSheet("QDialog { background: #0a1626; }" + W.QSS)
         self.flow = account_flow.current()
         self.jobs = W.Jobs(self)
@@ -103,6 +113,12 @@ class EVAccountDialog(QDialog):
             self._guest()
         else:
             self._build()
+        try:
+            from ui.fitwidth import fit
+            fit(holder, gentle=True)
+            holder.setMinimumWidth(0)
+        except Exception:                                          # noqa: BLE001
+            pass
 
     # ------------------------------------------------------------------ helpers
     def _card(self, title: str, note: str = ""):
@@ -160,6 +176,7 @@ class EVAccountDialog(QDialog):
         self.col.addWidget(W.make_label("EV started without signing in, so settings and data are shared on this PC. Sign in or "
                                         "create an account to keep them separate and backed up.", "sub"))
         self.col.addWidget(W.make_button("Sign in or create an account", "primary", self._restart_to_sign_in))
+        self._keys_card()
         self.col.addStretch(1)
 
     def _restart_to_sign_in(self) -> None:
@@ -174,11 +191,22 @@ class EVAccountDialog(QDialog):
         self._security_card()
         self._cloud_card()
         self._data_card()
+        self._keys_card()
         row = QHBoxLayout()
         row.addStretch(1)
         row.addWidget(W.make_button("Sign out", "", self._sign_out))
         row.addWidget(W.make_button("Close", "primary", self.accept))
         self.col.addLayout(row)
+
+    def _keys_card(self) -> None:
+        lay = self._card("API keys, email & voice",
+                         "Change the AI provider and its API key, the email (Outlook) account and the voice. "
+                         "Keys stay on this PC and are never uploaded.")
+        lay.addWidget(W.make_button("Open API keys & email…", "", self._open_keys))
+
+    def _open_keys(self) -> None:
+        from ui.accounts_dialog import AccountsDialog
+        AccountsDialog(self).exec()
 
     def _header(self) -> None:
         a = self.acct

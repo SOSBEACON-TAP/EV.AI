@@ -1,3 +1,19 @@
+EV AI 1.0.67 (build 106)
+
+NEW
+- Games in Game mode: PLAY GAMES opens Tic-Tac-Toe and Rock-Paper-Scissors (against EV, which never loses at Tic-Tac-Toe, or against an EV friend), plus Snake and Memory match. Friend games use your EV Friends list: pick a friend, they get an invitation in EV AI, and the moves travel encrypted like your chats.
+- A mute button in the top-left corner of the main window turns EV's spoken voice off and on (it also stops it mid-sentence).
+- Ultron location radar can use your Google location: EV opens a small page in your browser, you choose Allow, and the radar uses that position (it falls back to Windows location, then an IP guess).
+- Ultron code runner: programs that ask for input now get a box to type your own values (one per line).
+
+CHANGED
+- The "Run this code?" and "Run this command?" confirmations are green.
+- The orbiting dot in the centre ring moves faster.
+- Game mode, Karen mode, Friday, Tars, Gideon and Baymax panels no longer scroll sideways or show scroll bars, and long text wraps instead of being cut off. Long tool names get a full row.
+- Removed the "BACK TO EV" buttons from Game mode and Karen mode.
+- The sign-in and setup screens and the EV account window wrap their text and never grow past the screen.
+- Settings: removed "Speak replies aloud" (use the mute button), the HOME SCREEN buttons list and the separate AI/email/voice block. API keys, email and voice are now in Settings > YOUR EV ACCOUNT > API keys, email & voice. The old ACCOUNT & SYNC box is hidden once you are signed in to an EV account (the account window does the backup).
+
 EV AI 1.0.66 (build 105)
 
 NEW

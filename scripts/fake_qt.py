@@ -209,6 +209,12 @@ class QStackedWidget(QWidget):
     def currentWidget(self):
         return self._current
 
+    def setCurrentIndex(self, i):
+        self._current = self._pages[i]
+
+    def currentIndex(self):
+        return self._pages.index(self._current) if self._current in self._pages else -1
+
 
 class QLineEdit(QWidget):
     Password, Normal = 2, 0

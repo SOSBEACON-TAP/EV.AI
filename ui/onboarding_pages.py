@@ -72,6 +72,20 @@ class Page(QWidget):
         self.foot.addLayout(self.buttons)
         outer.addWidget(foot)
 
+    def showEvent(self, event) -> None:
+        """Every screen is filled in by its subclass after this constructor, so the width fix runs on first show:
+        long text wraps and boxes may shrink, so nothing is wider than the pane and cut off at the edge."""
+        if not getattr(self, "_fitted", False):
+            self._fitted = True
+            try:
+                from ui.fitwidth import fit
+                fit(self.holder, gentle=True)
+                self.setMinimumWidth(0)
+                self.holder.setMinimumWidth(0)
+            except Exception:                                      # noqa: BLE001
+                pass
+        super().showEvent(event)
+
     # ------------------------------------------------------------------ small helpers for the screens
     def nav(self, button):
         """Registers a button that must be off while something is running (so nobody leaves the screen mid-sign-in)."""

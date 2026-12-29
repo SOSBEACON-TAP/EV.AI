@@ -65,6 +65,7 @@ class _F6(QAbstractNativeEventFilter):
 class GamePanel(QWidget):
     say = Signal(str)          # something for EV to say aloud (break reminders)
     toggle_requested = Signal()  # F6 pressed (handled on the GUI thread)
+    games_requested = Signal()   # PLAY GAMES pressed (the main window owns the games window)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -90,6 +91,12 @@ class GamePanel(QWidget):
             lab.setObjectName("SectionTitle")
             lab.setStyleSheet("margin-top: 6px;")
             lay.addWidget(lab)
+
+        head("GAMES")
+        play_btn = HoverButton("PLAY GAMES  (vs EV or a friend)")
+        play_btn.clicked.connect(self.games_requested.emit)
+        lay.addWidget(play_btn)
+        lay.addWidget(self._note("Tic-Tac-Toe and Rock-Paper-Scissors with EV or an EV friend, plus Snake and Memory match."))
 
         head("AUTO-CLICKER")
         row = QHBoxLayout()
@@ -156,6 +163,13 @@ class GamePanel(QWidget):
 
         self._timer = QTimer(self)
         self._timer.timeout.connect(self._tick)
+
+    @staticmethod
+    def _note(text: str) -> QLabel:
+        lab = QLabel(text)
+        lab.setWordWrap(True)
+        lab.setStyleSheet("font-size: 10px; opacity: 0.8;")
+        return lab
 
     # ---------------------------------------------------------------- life cycle
     def activate(self):

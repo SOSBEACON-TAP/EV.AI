@@ -448,7 +448,7 @@ class AICoreWidget(QWidget):
         painter.drawEllipse(QPointF(0, 0), 88, 88)
         # a spark orbiting on the outer ring, with a short tail
         for t in range(8):
-            a = math.radians(spin * 1.1 - t * 5)
+            a = math.radians(spin * 1.8 - t * 8)
             painter.setBrush(QColor(255, 255, 255, 230 - t * 28))
             rr = 3.4 - t * 0.3
             painter.drawEllipse(QPointF(102 * math.cos(a), 102 * math.sin(a)), rr, rr)
@@ -573,7 +573,7 @@ class AICoreWidget(QWidget):
         painter.drawEllipse(QPointF(0, 0), 84, 84)
         # orbiting spark with a tail
         for t in range(8):
-            a = math.radians(spin * 1.1 - t * 5)
+            a = math.radians(spin * 1.8 - t * 8)
             painter.setBrush(QColor(255, 250, 220, 235 - t * 28))
             rr = 3.4 - t * 0.3
             painter.drawEllipse(QPointF(104 * math.cos(a), 104 * math.sin(a)), rr, rr)
