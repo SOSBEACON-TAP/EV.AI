@@ -48,7 +48,12 @@ def store_dir() -> Path:
 
 def _skipped(rel: Path) -> bool:
     parts = rel.parts
-    return len(parts) >= 2 and parts[0] == "data" and parts[1] in _SKIP_IN_DATA
+    if parts and parts[-1].endswith(("-journal", "-wal", "-shm")):
+        return True                                # a half-finished database transaction must never be restored
+    if len(parts) >= 2 and parts[0] == "data" and parts[1] in _SKIP_IN_DATA:
+        return True
+    # the same live browser profiles inside another account's private folder: data/users/<id>/<name>
+    return len(parts) >= 4 and parts[0] == "data" and parts[1] == "users" and parts[3] in _SKIP_IN_DATA
 
 
 def _files(base: Path):
@@ -139,3 +144,31 @@ def start_background(interval_seconds: int = 600) -> None:
 
     threading.Thread(target=loop, daemon=True, name="carry-over").start()
     atexit.register(backup)
+
+
+def purge(uid: str, owner: bool, store: Path | None = None) -> int:
+    """Removes one deleted account's files from the carry copy, so a restore can't bring them back.
+    (accounts.db is dropped too; the next backup() copies the current one.)"""
+    store = Path(store) if store else store_dir()
+    n = 0
+    try:
+        from core import userctx
+        targets = [store / "data" / "accounts.db"]
+        if owner:
+            targets += [store / "data" / name for name in userctx.PERSONAL_DATA_FILES]
+            targets += [store / "database" / name for name in userctx.PERSONAL_DB_FILES]
+        elif userctx.valid_id(uid):
+            targets += [store / "data" / "users" / uid, store / "database" / "users" / uid]
+        for t in targets:
+            try:
+                if t.is_dir():
+                    shutil.rmtree(t, ignore_errors=True)
+                    n += 1
+                elif t.exists():
+                    t.unlink()
+                    n += 1
+            except OSError:
+                pass
+    except Exception:
+        pass
+    return n

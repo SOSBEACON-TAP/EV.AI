@@ -102,8 +102,9 @@ class NtfyTransport:
 
 # --------------------------------------------------------------------------- the address book
 class Friends:
-    def __init__(self, store=_STORE, transport=None, clock=time.time, call_service=lambda: DEFAULT_CALL_SERVICE):
-        self.store = store
+    def __init__(self, store=None, transport=None, clock=time.time, call_service=lambda: DEFAULT_CALL_SERVICE):
+        from core import userctx
+        self.store = store if store is not None else userctx.resolve(_STORE)
         self.net = transport
         self.clock = clock
         self.call_service = call_service
@@ -417,6 +418,19 @@ class Friends:
 
 # --------------------------------------------------------------------------- shared instance
 _instance: Friends | None = None
+
+
+def reset() -> None:
+    """Forgets the shared object (its list of friends is kept per person), so the next get() starts from the signed-in one."""
+    global _instance
+    _instance = None
+
+
+try:
+    from core import userctx as _userctx
+    _userctx.on_change(reset)
+except Exception:                                  # noqa: BLE001
+    pass
 
 
 def get() -> Friends:

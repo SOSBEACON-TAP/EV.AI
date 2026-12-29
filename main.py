@@ -10,6 +10,7 @@ Startup sequence:
 3. Start UI (MainWindow)
 """
 
+import os
 import signal
 import sys
 from pathlib import Path
@@ -190,7 +191,7 @@ def main() -> int:
     # Kept alive via this dict (not a local that falls out of scope) so
     # the MainWindow instance isn't garbage-collected the moment
     # _launch_main_window() returns.
-    state = {"window": None}
+    state = {"window": None, "gate": None, "splash": None, "started": False, "account": None, "notes": []}
 
     def _launch_main_window() -> None:
         window = MainWindow()
@@ -207,13 +208,61 @@ def main() -> int:
             print("[EV AI] Starting hidden in the tray")
         else:
             window.setWindowOpacity(max(0.6, min(1.0, int(_user_prefs.get("window_opacity")) / 100.0)))
+        if state["account"] is not None:            # EV greets the person who signed in (and passes on anything to read)
+            try:
+                from core import personalise
+                window._append_conversation("EV", personalise.greeting(state["account"].first_name))
+                for note in state["notes"][:3]:
+                    window._append_conversation("EV", str(note))
+            except Exception as e:
+                print(f"[EV AI] Greeting skipped: {e}")
 
     def _deny_and_quit(reason: str) -> None:
         print(f"[EV AI] Startup blocked by face check: {reason}")
         app.quit()
 
-    splash = StartupScreen()
-    splash.start(on_ok=_launch_main_window, on_denied=_deny_and_quit)
+    def _begin(account=None, notes=()) -> None:
+        """Someone is signed in (or the sign-in was skipped): their theme, then the face check and the app itself."""
+        if state["started"]:
+            return
+        state["started"] = True
+        state["account"], state["notes"] = account, list(notes or [])
+        if account is not None:
+            apply_theme(app, _user_prefs.get("theme"))           # this person's theme, not the previous one's
+            try:
+                from core import account_flow
+                flow = account_flow.current()
+                if flow is not None:
+                    app.aboutToQuit.connect(flow.on_exit)        # a sign-in that wasn't meant to be kept ends here
+            except Exception as e:
+                print(f"[EV AI] Sign-out hook skipped: {e}")
+        splash = StartupScreen()
+        state["splash"] = splash
+        splash.start(on_ok=_launch_main_window, on_denied=_deny_and_quit)
+
+    # Sign-in first (ui/onboarding.py): a remembered sign-in opens EV straight away, otherwise the sign-in window shows.
+    # EV_AI_SKIP_LOGIN=1 or --skip-login starts without it: a way back in if the sign-in screens themselves ever break.
+    if os.environ.get("EV_AI_SKIP_LOGIN") == "1" or "--skip-login" in sys.argv:
+        print("[EV AI] Sign-in skipped (EV_AI_SKIP_LOGIN / --skip-login)")
+        _begin()
+    else:
+        try:
+            from ui.onboarding import run_gate
+            state["gate"] = run_gate(_begin, app.quit)
+        except Exception as e:
+            import traceback
+            traceback.print_exc()
+            if not state["started"]:
+                from PySide6.QtWidgets import QMessageBox as _MB
+                _MB.warning(None, "EV AI", f"The sign-in screen couldn't open ({e}).\n\nEV AI is starting without signing in "
+                                           "this time. Please report this so it can be fixed.")
+                try:
+                    from core import account_flow, userctx
+                    account_flow.set_current(None)
+                    userctx.clear()
+                except Exception:
+                    pass
+                _begin()
 
     # Make Ctrl+C in the terminal close EV AI cleanly instead of hitting
     # mid-frame inside a Qt paint call (which used to leave a dangling

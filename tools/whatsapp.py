@@ -66,7 +66,8 @@ def _ensure_session():
             "python -m playwright install chromium"
         ) from e
 
-    profile_dir = settings.whatsapp_profile_path
+    from core import userctx
+    profile_dir = userctx.resolve(settings.whatsapp_profile_path)     # each account has its own WhatsApp Web login
     profile_dir.mkdir(parents=True, exist_ok=True)
 
     if _playwright is None:
@@ -220,7 +221,8 @@ _NUMBERS_PATH = None
 
 def _numbers_path():
     from config import APP_ROOT
-    return APP_ROOT / "data" / "wa_numbers.json"
+    from core import userctx
+    return userctx.resolve(APP_ROOT / "data" / "wa_numbers.json")
 
 
 def _load_numbers() -> dict:

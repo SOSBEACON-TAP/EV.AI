@@ -31,13 +31,31 @@ def estimate_bytes(src: Path, include_secrets: bool) -> int:
     return total
 
 
+def _other_people(parts: tuple, owner: bool) -> bool:
+    """True for what a USB copy must never carry: the list of EV accounts (it holds everyone's password hashes), the
+    private folders of the people who aren't the first account, and, unless the signed-in person is the first
+    account, the first account's own files."""
+    from core import userctx
+    if len(parts) < 2 or parts[0] not in ("data", "database"):
+        return False
+    name = parts[1]
+    if name == "users" or name.startswith("accounts.db") or name == "session.bin":
+        return True
+    mine = userctx.PERSONAL_DATA_FILES if parts[0] == "data" else userctx.PERSONAL_DB_FILES
+    return not owner and name in mine
+
+
 def _walk(src: Path, include_secrets: bool):
+    from core import userctx
+    owner = userctx.is_owner()
     for p in src.rglob("*"):
         if not p.is_file():
             continue
         rel = p.relative_to(src)
         parts = rel.parts
         if parts[0] in ("_internal.old",) or (parts[0] == "data" and len(parts) > 1 and parts[1] in _NEVER):
+            continue
+        if _other_people(parts, owner):
             continue
         if parts[0] == "data" and len(parts) > 1 and parts[1] in _SECRET_DATA and not include_secrets:
             continue

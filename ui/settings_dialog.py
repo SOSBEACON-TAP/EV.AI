@@ -174,6 +174,15 @@ class SettingsDialog(QDialog):
 
         root.addWidget(_divider())
 
+        # -- Your EV account --------------------------------------------------
+        root.addWidget(_section_title("YOUR EV ACCOUNT"))
+        self._ev_acct_label = _note_label("")
+        root.addWidget(self._ev_acct_label)
+        ev_acct_btn = QPushButton("Manage my EV account…")
+        ev_acct_btn.clicked.connect(self._open_ev_account)
+        root.addWidget(ev_acct_btn)
+        root.addWidget(_divider())
+
         # -- Profiles -------------------------------------------------------
         root.addWidget(_section_title("PROFILE"))
         profile_row = QHBoxLayout()
@@ -690,6 +699,7 @@ class SettingsDialog(QDialog):
             self._acct_buttons[key] = b
         root.addLayout(acct_btns)
         self._acct_refresh()
+        self._ev_account_refresh()
         root.addWidget(_divider())
 
         # -- Chrome ---------------------------------------------------------
@@ -1261,15 +1271,45 @@ class SettingsDialog(QDialog):
         self._fb_worker.start()
 
     # ---- account & sync -------------------------------------------------------
+    def _ev_account(self):
+        """The signed-in EV account, or None when EV was started without signing in."""
+        try:
+            from core import account_flow
+            flow = account_flow.current()
+            return flow.account if flow is not None else None
+        except Exception:
+            return None
+
+    def _ev_account_refresh(self):
+        acct = self._ev_account()
+        if acct is None:
+            self._ev_acct_label.setText("You're using EV without signing in, so settings and data are shared on this PC. "
+                                        "Open this to sign in or create an account.")
+        else:
+            state = {"linked": "cloud backup on", "off": "cloud backup off", "pending": "cloud backup waiting",
+                     "relink": "cloud backup needs fixing"}.get(acct.cloud_state, "")
+            self._ev_acct_label.setText(f"Signed in as {acct.full_name} ({acct.email})" + (f", {state}." if state else "."))
+
+    def _open_ev_account(self):
+        from ui.account_panel import EVAccountDialog
+        EVAccountDialog(self).exec()
+        self._ev_account_refresh()
+        self._acct_refresh()
+
     def _acct_refresh(self):
         on = self._cloud.signed_in
-        self._acct_status.setText(f"Signed in as {self._cloud.email}" if on else "Not signed in. Nothing is uploaded.")
-        self._acct_email.setVisible(not on)
-        self._acct_pass.setVisible(not on)
-        self._acct_buttons["up"].setVisible(not on)
-        self._acct_buttons["in"].setVisible(not on)
+        managed = self._ev_account() is not None          # an EV account owns the cloud link: no separate sign-in here
+        if managed:
+            self._acct_status.setText("Your cloud backup is managed by your EV account (see YOUR EV ACCOUNT above)."
+                                      + (f"\nBacked up as {self._cloud.email}." if on else ""))
+        else:
+            self._acct_status.setText(f"Signed in as {self._cloud.email}" if on else "Not signed in. Nothing is uploaded.")
+        self._acct_email.setVisible(not on and not managed)
+        self._acct_pass.setVisible(not on and not managed)
+        self._acct_buttons["up"].setVisible(not on and not managed)
+        self._acct_buttons["in"].setVisible(not on and not managed)
         self._acct_buttons["sync"].setVisible(on)
-        self._acct_buttons["out"].setVisible(on)
+        self._acct_buttons["out"].setVisible(on and not managed)
 
     def _acct_run(self, fn, working: str):
         for b in self._acct_buttons.values():

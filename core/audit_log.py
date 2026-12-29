@@ -13,8 +13,14 @@ import threading
 import time
 
 from config import APP_ROOT
+from core import userctx
 
 _PATH = APP_ROOT / "data" / "automation_history.jsonl"
+
+
+def _p():
+    """This person's copy of the history (a private folder for every account but the first)."""
+    return userctx.resolve(_PATH)
 _LOCK = threading.Lock()
 _MAX_ENTRIES = 500
 _SECRET_WORDS = ("password", "passwd", "secret", "token", "key", "pin")
@@ -47,8 +53,8 @@ def record(tool: str, arguments: dict, ok: bool, note: str = "") -> None:
         if note:
             entry["note"] = note[:120]
         with _LOCK:
-            _PATH.parent.mkdir(parents=True, exist_ok=True)
-            with _PATH.open("a", encoding="utf-8") as f:
+            _p().parent.mkdir(parents=True, exist_ok=True)
+            with _p().open("a", encoding="utf-8") as f:
                 f.write(json.dumps(entry, ensure_ascii=False) + "\n")
             _trim()
     except Exception:
@@ -57,16 +63,16 @@ def record(tool: str, arguments: dict, ok: bool, note: str = "") -> None:
 
 def _trim() -> None:
     try:
-        lines = _PATH.read_text(encoding="utf-8").splitlines()
+        lines = _p().read_text(encoding="utf-8").splitlines()
         if len(lines) > _MAX_ENTRIES + 50:
-            _PATH.write_text("\n".join(lines[-_MAX_ENTRIES:]) + "\n", encoding="utf-8")
+            _p().write_text("\n".join(lines[-_MAX_ENTRIES:]) + "\n", encoding="utf-8")
     except OSError:
         pass
 
 
 def recent(limit: int = 60) -> list[dict]:
     try:
-        lines = _PATH.read_text(encoding="utf-8").splitlines()
+        lines = _p().read_text(encoding="utf-8").splitlines()
     except OSError:
         return []
     out = []
@@ -81,6 +87,6 @@ def recent(limit: int = 60) -> list[dict]:
 def clear() -> None:
     with _LOCK:
         try:
-            _PATH.unlink()
+            _p().unlink()
         except OSError:
             pass

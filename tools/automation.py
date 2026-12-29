@@ -16,9 +16,24 @@ core/router.py's run_task_chain tool registration) rather than here.
 
 import json
 
+from core import userctx
 from core.automation import AutomationStore
 
 _store: AutomationStore | None = None
+
+
+def reset_store() -> None:
+    """Lets go of the shared store, so the next use opens the signed-in person's own database."""
+    global _store
+    old, _store = _store, None
+    if old is not None:
+        try:
+            old._conn.close()
+        except Exception:                         # noqa: BLE001
+            pass
+
+
+userctx.on_change(reset_store)
 
 
 def get_store() -> AutomationStore:

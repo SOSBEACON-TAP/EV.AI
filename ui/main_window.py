@@ -692,7 +692,8 @@ class MainWindow(QMainWindow):
             return
         try:
             from config import APP_ROOT
-            folder = Path(APP_ROOT) / "data" / "conversations"
+            from core import userctx
+            folder = userctx.resolve(Path(APP_ROOT) / "data" / "conversations")      # this person's own folder
             folder.mkdir(parents=True, exist_ok=True)
             target = folder / f"{datetime.datetime.now():%Y-%m-%d_%H-%M-%S}.txt"
             target.write_text(text, encoding="utf-8")

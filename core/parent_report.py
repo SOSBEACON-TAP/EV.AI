@@ -115,7 +115,8 @@ def phone_shorts(period: str) -> dict | None:
         from core import devices, usage_sync
         if not devices.connected_id():
             return None
-        cache = shorts._path().with_name("phone_shorts.json")
+        from core import userctx
+        cache = userctx.resolve(shorts._path().with_name("phone_shorts.json"))
         obj = usage_sync.pull(timeout=6)
         days = [{"d": d.get("d"), "s": d.get("s", 0), "sw": d.get("sw", 0)} for d in (obj or {}).get("days") or []]
         if days:

@@ -51,6 +51,7 @@ SYNC_PREFS = (
     "voice_professional", "voice_friendly", "voice_humorous", "battery_alerts", "long_term_memory",
     "font_scale", "window_opacity", "custom_accent1", "custom_accent2", "custom_bg", "presets_json", "home_hidden",
     "home_sizes", "focus_blocked", "focus_action", "confirm_before_sending", "usb_alert",
+    "language", "response_style", "ev_voice",
 )
 MAX_BLOB = 600_000          # characters of JSON before encryption
 
@@ -60,7 +61,8 @@ def _root() -> Path:
 
 
 def _session_file() -> Path:
-    return _root() / "data" / "cloud_session.json"
+    from core import userctx
+    return userctx.resolve(_root() / "data" / "cloud_session.json")
 
 
 # ============================================================ encryption
@@ -123,6 +125,14 @@ def collect() -> dict:
         snap["profiles"] = gamestats.profiles()
     except Exception:
         pass
+    try:                                      # who this is (never the password): lets a new PC rebuild the account
+        from core import accounts, userctx
+        acct = accounts.get().get(userctx.current_id()) if userctx.signed_in() else None
+        if acct is not None:
+            snap["account"] = {"name": acct.full_name, "profile": acct.profile, "consent": acct.consent,
+                               "created": acct.created}
+    except Exception:
+        pass
     return snap
 
 
@@ -178,6 +188,7 @@ class Cloud:
         self._path = session_path or _session_file()
         self._s = self._load()          # {"email", "user_id", "refresh", "key"(b64)}
         self._access, self._expires = "", 0.0
+        self.user_name = ""             # the name saved with the Supabase account, when there is one
 
     # ----------------------------------------------------- session
     def _load(self) -> dict:
@@ -207,6 +218,9 @@ class Cloud:
         return h
 
     def _take_session(self, d: dict, email: str, key: bytes | None) -> None:
+        meta = (d.get("user") or {}).get("user_metadata") or {}
+        if isinstance(meta, dict) and meta.get("full_name"):
+            self.user_name = str(meta["full_name"])[:80]
         self._access = d["access_token"]
         self._expires = time.time() + int(d.get("expires_in", 3600)) - 60
         self._s.update(email=email, user_id=(d.get("user") or {}).get("id", self._s.get("user_id", "")), refresh=d.get("refresh_token", ""))
@@ -232,11 +246,14 @@ class Cloud:
         return f"Server said no ({code}). {text[:80]}".strip()
 
     # ----------------------------------------------------- accounts
-    def sign_up(self, email: str, password: str) -> tuple[bool, str]:
+    def sign_up(self, email: str, password: str, name: str = "") -> tuple[bool, str]:
         email = email.strip().lower()
         if "@" not in email or len(password) < 8:
             return False, "Enter a valid email and a password of at least 8 characters."
-        code, d = self._http("POST", SUPABASE_URL + "/auth/v1/signup", self._hdr(), {"email": email, "password": password})
+        body: dict = {"email": email, "password": password}
+        if name:
+            body["data"] = {"full_name": name[:80]}
+        code, d = self._http("POST", SUPABASE_URL + "/auth/v1/signup", self._hdr(), body)
         if code not in (200, 201):
             return False, self._err(code, d)
         if d.get("access_token"):
@@ -244,15 +261,79 @@ class Cloud:
             return True, "Account created and signed in."
         return True, "Account created. Check your email and confirm it, then press Sign in."
 
-    def sign_in(self, email: str, password: str) -> tuple[bool, str]:
+    def sign_in_kind(self, email: str, password: str) -> tuple[str, str]:
+        """Signs in and says what happened: 'ok', 'unconfirmed' (email not confirmed yet), 'bad_credentials',
+        'offline' or 'error', plus a sentence for the person."""
         email = email.strip().lower()
         if "@" not in email or not password:
-            return False, "Enter your email and password."
-        code, d = self._http("POST", SUPABASE_URL + "/auth/v1/token?grant_type=password", self._hdr(), {"email": email, "password": password})
+            return "error", "Enter your email and password."
+        code, d = self._http("POST", SUPABASE_URL + "/auth/v1/token?grant_type=password", self._hdr(),
+                             {"email": email, "password": password})
+        if code == 200 and d.get("access_token"):
+            self._take_session(d, email, derive_key(email, password))
+            return "ok", "Signed in."
+        text = (str(d.get("msg") or "") + " " + str(d.get("error_description") or "") + " " + str(d.get("message") or "")
+                + " " + str(d.get("error_code") or d.get("error") or "")).lower()
+        if code == 0:
+            kind = "offline"
+        elif "not confirmed" in text or "email_not_confirmed" in text:
+            kind = "unconfirmed"
+        elif "invalid login" in text or "invalid_credentials" in text:
+            kind = "bad_credentials"
+        else:
+            kind = "error"
+        return kind, self._err(code, d)
+
+    def sign_in(self, email: str, password: str) -> tuple[bool, str]:
+        kind, msg = self.sign_in_kind(email, password)
+        return kind == "ok", msg
+
+    # ----------------------------------------------------- recovery and housekeeping
+    def send_code(self, email: str) -> tuple[bool, str]:
+        """Emails a one-time code to an existing account (works when the Supabase email template shows {{ .Token }})."""
+        code, d = self._http("POST", SUPABASE_URL + "/auth/v1/otp", self._hdr(),
+                             {"email": email.strip().lower(), "create_user": False})
+        return (True, "We emailed you a code.") if code in (200, 201) else (False, self._err(code, d))
+
+    def reset_password_with_code(self, email: str, token: str, new_password: str) -> tuple[bool, str]:
+        """Proves the email is theirs with the emailed code, then sets a new cloud password. Data saved under the
+        old password can't be read with the new key, so the caller uploads a fresh snapshot afterwards."""
+        email = email.strip().lower()
+        code, d = self._http("POST", SUPABASE_URL + "/auth/v1/verify", self._hdr(),
+                             {"type": "email", "email": email, "token": str(token).strip()})
         if code != 200 or not d.get("access_token"):
-            return False, self._err(code, d)
-        self._take_session(d, email, derive_key(email, password))
-        return True, "Signed in."
+            return False, "That code didn't work or has expired."
+        c2, d2 = self._http("PUT", SUPABASE_URL + "/auth/v1/user", self._hdr(d["access_token"]), {"password": new_password})
+        if c2 != 200:
+            return False, self._err(c2, d2 if isinstance(d2, dict) else {})
+        self._take_session(d, email, derive_key(email, new_password))
+        return True, "Your cloud password was reset."
+
+    def change_password(self, new_password: str) -> tuple[bool, str]:
+        tok = self._token()
+        if not tok:
+            return False, "Please sign in again."
+        code, d = self._http("PUT", SUPABASE_URL + "/auth/v1/user", self._hdr(tok), {"password": new_password})
+        if code != 200:
+            return False, self._err(code, d if isinstance(d, dict) else {})
+        self._s["key"] = base64.b64encode(derive_key(self.email, new_password)).decode()
+        self._save()
+        return True, "Cloud password changed."
+
+    def recover(self, email: str) -> tuple[bool, str]:
+        """Supabase's own password-reset email."""
+        code, d = self._http("POST", SUPABASE_URL + "/auth/v1/recover", self._hdr(), {"email": email.strip().lower()})
+        return (True, "If that Gmail has a cloud account, a reset email is on its way.") if code in (200, 201) \
+            else (False, self._err(code, d))
+
+    def delete_data(self) -> tuple[bool, str]:
+        """Deletes the saved snapshot from the cloud (the sign-in record itself can't be removed from the app)."""
+        tok = self._token()
+        if not tok:
+            return False, "Please sign in again."
+        h = {**self._hdr(tok), "Prefer": "return=minimal"}
+        code, d = self._http("DELETE", SUPABASE_URL + "/rest/v1/user_data?user_id=eq." + str(self._s.get("user_id", "")), h, None)
+        return (True, "Cloud backup deleted.") if code in (200, 204) else (False, self._err(code, d if isinstance(d, dict) else {}))
 
     def sign_out(self) -> None:
         if self._access:
@@ -325,3 +406,16 @@ def get() -> Cloud:
     if _instance is None:
         _instance = Cloud()
     return _instance
+
+
+def reset() -> None:
+    """Drops the shared object, so the next get() reads the session of whoever is signed in then."""
+    global _instance
+    _instance = None
+
+
+try:
+    from core import userctx as _userctx
+    _userctx.on_change(reset)
+except Exception:                                  # noqa: BLE001
+    pass

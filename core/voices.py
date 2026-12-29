@@ -77,8 +77,9 @@ def resolve(personality: str | None = None) -> dict:
         pref_key, rate, pitch, gender = STYLE[key]
         voice = str(user_prefs.get(pref_key)) or STYLE_DEFAULT_VOICE[key]
         return {"edge": True, "voice": voice, "rate": rate, "pitch": pitch, "gender": gender}
-    return {"edge": provider_is_edge, "voice": settings.EDGE_TTS_VOICE, "rate": settings.EDGE_TTS_RATE,
-            "pitch": "+0Hz", "gender": settings.TTS_VOICE}
+    chosen = str(user_prefs.get("ev_voice") or "")           # the voice picked in the setup screens
+    return {"edge": provider_is_edge or bool(chosen), "voice": chosen or settings.EDGE_TTS_VOICE,
+            "rate": settings.EDGE_TTS_RATE, "pitch": "+0Hz", "gender": settings.TTS_VOICE}
 
 
 STYLE_DEFAULT_VOICE = {"professional": "en-US-GuyNeural", "friendly": "en-US-AriaNeural",

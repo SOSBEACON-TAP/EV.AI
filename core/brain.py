@@ -228,6 +228,11 @@ class Brain:
         except Exception:
             extra = ""
         try:
+            from core import personalise
+            extra += personalise.prompt_addition()          # the person's name, language and answer style
+        except Exception:
+            pass
+        try:
             from core import user_prefs
             if not user_prefs.get("confirm_before_sending"):
                 extra += ("\n\nSending: the user has turned OFF send confirmations. When they ask you to send an "

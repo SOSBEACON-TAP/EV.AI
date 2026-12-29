@@ -1,3 +1,16 @@
+EV AI 1.0.66 (build 105)
+
+NEW
+- A real sign-in and setup screen. The first time EV AI starts you create an account (full name, Gmail, password or Continue with Google, optional photo), pick your language, voice, theme, personality and answer style, choose how EV starts and what it may alert you about, and accept the Terms and Privacy Policy. EV then greets you by name and answers the way you chose. Next time it opens straight in if you chose to stay signed in, otherwise it asks for your Gmail and password.
+- Everything you already had stays: the first account made on a PC keeps all the current settings, memories and chats. Every other person who signs up on the same PC gets their own separate settings, memories, chats, contacts, Google link and picture.
+- Passwords are never stored, only a salted slow hash. Five wrong tries lock the account for a short, growing time. You get 8 one-use recovery codes, and can also reset with Google or a code emailed by the cloud account.
+- Optional encrypted cloud backup (Supabase) with the same Gmail and password: sign in on another PC and your account and settings come back. It is locked with your password, so if you lose both password and recovery codes the backup cannot be read.
+- Settings > YOUR EV ACCOUNT: edit your profile and photo, height and weight (only with your yes), change or add a password, make new recovery codes, fix or turn off the cloud backup, download a copy of your data, delete your account and everything saved for it, sign out.
+- If the sign-in screen ever fails to open, EV AI tells you and starts without it. Starting it with --skip-login (or EV_AI_SKIP_LOGIN=1) also skips it.
+
+CHANGED
+- USB copies of EV AI never carry other people's accounts or sign-ins.
+
 EV AI 1.0.65 (build 104)
 
 FIXED

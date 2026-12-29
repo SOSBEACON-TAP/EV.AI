@@ -44,7 +44,8 @@ def _ensure_page():
             "python -m playwright install chromium"
         ) from e
 
-    profile_dir = settings.browser_profile_path
+    from core import userctx
+    profile_dir = userctx.resolve(settings.browser_profile_path)      # and its own browser sign-ins
     profile_dir.mkdir(parents=True, exist_ok=True)
 
     if _playwright is None:

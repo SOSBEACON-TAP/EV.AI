@@ -28,7 +28,8 @@ def _root() -> Path:
 
 
 def _path() -> Path:
-    return _root() / "data" / "spaces.json"
+    from core import userctx
+    return userctx.resolve(_root() / "data" / "spaces.json")
 
 
 def _load() -> dict:

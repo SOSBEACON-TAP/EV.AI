@@ -17,17 +17,22 @@ def _dir() -> Path:
     return root / "data"
 
 
+def _where(name: str) -> Path:
+    from core import userctx
+    return userctx.resolve(_dir() / name)
+
+
 def _load(name: str, default):
     try:
-        return json.loads((_dir() / name).read_text(encoding="utf-8"))
+        return json.loads(_where(name).read_text(encoding="utf-8"))
     except Exception:
         return default
 
 
 def _save(name: str, obj) -> None:
     try:
-        _dir().mkdir(parents=True, exist_ok=True)
-        (_dir() / name).write_text(json.dumps(obj), encoding="utf-8")
+        _where(name).parent.mkdir(parents=True, exist_ok=True)
+        _where(name).write_text(json.dumps(obj), encoding="utf-8")
     except OSError:
         pass
 

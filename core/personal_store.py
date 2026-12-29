@@ -14,13 +14,20 @@ import time
 from config import APP_ROOT
 
 _PATH = APP_ROOT / "data" / "personal.json"
+from core import userctx  # noqa: E402
+
+
+def _p():
+    """This person's copy of the file (a private folder for every account but the first)."""
+    return userctx.resolve(_PATH)
+
 _LOCK = threading.RLock()
 _EMPTY = {"next_id": 1, "todos": [], "notes": [], "reminders": []}
 
 
 def _load() -> dict:
     try:
-        data = json.loads(_PATH.read_text(encoding="utf-8"))
+        data = json.loads(_p().read_text(encoding="utf-8"))
         if isinstance(data, dict):
             merged = {k: (data.get(k) if isinstance(data.get(k), type(v)) else type(v)()) for k, v in _EMPTY.items()}
             merged["next_id"] = data.get("next_id") if isinstance(data.get("next_id"), int) else 1
@@ -32,10 +39,10 @@ def _load() -> dict:
 
 def _save(data: dict) -> None:
     try:
-        _PATH.parent.mkdir(parents=True, exist_ok=True)
-        tmp = _PATH.with_suffix(".tmp")
+        _p().parent.mkdir(parents=True, exist_ok=True)
+        tmp = _p().with_suffix(".tmp")
         tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
-        os.replace(tmp, _PATH)
+        os.replace(tmp, _p())
     except OSError as e:
         print(f"[EV AI] Couldn't save personal data: {e}")
 

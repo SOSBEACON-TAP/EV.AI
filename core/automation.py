@@ -20,6 +20,7 @@ from pathlib import Path
 from datetime import datetime, timezone
 
 from config import settings
+from core import userctx
 
 # Monday=0 .. Sunday=6, same as datetime.weekday() — kept as one source of
 # truth so a weekday name typed by the AI/user maps to the same number
@@ -46,7 +47,7 @@ def _validate_time_of_day(text: str) -> str | None:
 
 class AutomationStore:
     def __init__(self, db_path: str | None = None):
-        path = Path(db_path) if db_path else settings.db_file
+        path = Path(db_path) if db_path else userctx.resolve(settings.db_file)
         path.parent.mkdir(parents=True, exist_ok=True)
         self._conn = sqlite3.connect(str(path), check_same_thread=False)
         self._conn.execute("""

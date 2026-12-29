@@ -15,6 +15,13 @@ from pathlib import Path
 from config import APP_ROOT
 
 _PATH = Path(APP_ROOT) / "data" / "replay.json"
+from core import userctx  # noqa: E402
+
+
+def _p():
+    """This person's copy of the file (a private folder for every account but the first)."""
+    return userctx.resolve(_PATH)
+
 _LOCK = threading.Lock()
 _MAX = 40
 _GAP = 90          # seconds of quiet that start a new run
@@ -31,7 +38,7 @@ def is_readonly(name: str) -> bool:
 
 def _load() -> list[dict]:
     try:
-        d = json.loads(_PATH.read_text(encoding="utf-8"))
+        d = json.loads(_p().read_text(encoding="utf-8"))
         return d if isinstance(d, list) else []
     except (OSError, ValueError):
         return []
@@ -48,8 +55,8 @@ def record(name: str, arguments: dict, ok: bool) -> None:
             items = _load()
             items.append({"t": time.time(), "tool": name, "args": args})
             items = items[-_MAX:]
-            _PATH.parent.mkdir(parents=True, exist_ok=True)
-            _PATH.write_text(json.dumps(items), encoding="utf-8")
+            _p().parent.mkdir(parents=True, exist_ok=True)
+            _p().write_text(json.dumps(items), encoding="utf-8")
     except Exception:
         pass
 

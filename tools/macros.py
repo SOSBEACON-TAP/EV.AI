@@ -27,7 +27,8 @@ def _root() -> Path:
 
 
 def _path() -> Path:
-    return _root() / "data" / "macros.json"
+    from core import userctx
+    return userctx.resolve(_root() / "data" / "macros.json")
 
 
 def _load() -> list[dict]:

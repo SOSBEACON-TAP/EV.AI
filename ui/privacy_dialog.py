@@ -18,7 +18,7 @@ from PySide6.QtWidgets import (
 )
 
 from config import settings, APP_ROOT
-from core import audit_log, user_prefs
+from core import audit_log, user_prefs, userctx
 from ui.settings_dialog import _divider, _note_label, _section_title
 from ui.theme import dialog_stylesheet
 
@@ -117,7 +117,7 @@ class PrivacyDialog(QDialog):
                                    "you attach an image."))
         email = settings.EMAIL_ADDRESS or "not set up"
         root.addWidget(_row("Email account", email))
-        wa = settings.whatsapp_profile_path
+        wa = userctx.resolve(settings.whatsapp_profile_path)
         root.addWidget(_row("WhatsApp / browser login", "saved on this PC" if wa.exists() else "none saved"))
         root.addWidget(_divider())
 
@@ -133,17 +133,19 @@ class PrivacyDialog(QDialog):
         # -- local data ------------------------------------------------------
         root.addWidget(_section_title("STORED ON THIS PC"))
         for label, path in (
-            ("Settings", APP_ROOT / "data" / "user_prefs.json"),
-            ("To-dos, notes, reminders", APP_ROOT / "data" / "personal.json"),
-            ("Contacts", APP_ROOT / "data" / "contacts.json"),
-            ("Memory database", settings.db_file),
-            ("Action history", APP_ROOT / "data" / "automation_history.jsonl"),
+            ("Settings", userctx.resolve(APP_ROOT / "data" / "user_prefs.json")),
+            ("To-dos, notes, reminders", userctx.resolve(APP_ROOT / "data" / "personal.json")),
+            ("Contacts", userctx.resolve(APP_ROOT / "data" / "contacts.json")),
+            ("Memory database", userctx.resolve(settings.db_file)),
+            ("Action history", userctx.resolve(APP_ROOT / "data" / "automation_history.jsonl")),
             ("API keys & email password", APP_ROOT / ".env"),
         ):
             root.addWidget(_row(label, "yes" if path.exists() else "—"))
         open_btn = QPushButton("Open data folder")
+        # your own folder: the shared one for the first account, a private one for everyone else
+        my_folder = userctx.resolve(APP_ROOT / "data" / "user_prefs.json").parent
         open_btn.clicked.connect(
-            lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(APP_ROOT / "data"))))
+            lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(my_folder))))
         root.addWidget(open_btn)
         root.addWidget(_note_label("Keys live in the .env file next to the app, never in the code. "
                                    "Nothing is sent anywhere except the services above."))

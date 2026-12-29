@@ -27,6 +27,7 @@ import urllib.parse
 import urllib.request
 import webbrowser
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 from config import APP_ROOT
 from core.env_file import read_value, update_env
@@ -73,17 +74,23 @@ def save_client_keys(client_id: str, client_secret: str) -> None:
     update_env({"GOOGLE_CLIENT_ID": client_id.strip() or None, "GOOGLE_CLIENT_SECRET": client_secret.strip() or None})
 
 
+def _path() -> Path:
+    """This person's token file (everyone but the first account on the PC has a private data folder)."""
+    from core import userctx
+    return userctx.resolve(_TOKEN)
+
+
 def _load() -> dict:
     try:
-        d = json.loads(_TOKEN.read_text(encoding="utf-8"))
+        d = json.loads(_path().read_text(encoding="utf-8"))
         return d if isinstance(d, dict) else {}
     except (OSError, ValueError):
         return {}
 
 
 def _store(d: dict) -> None:
-    _TOKEN.parent.mkdir(parents=True, exist_ok=True)
-    _TOKEN.write_text(json.dumps(d), encoding="utf-8")
+    _path().parent.mkdir(parents=True, exist_ok=True)
+    _path().write_text(json.dumps(d), encoding="utf-8")
 
 
 def connected() -> bool:
@@ -188,16 +195,17 @@ def _api(method: str, url: str, params: dict | None = None, body: dict | None = 
 
 
 # ------------------------------------------------------------------ sign-in
-def connect(timeout: float = 180.0, open_browser=webbrowser.open) -> tuple[bool, str]:
-    """Runs the sign-in. Blocks until you approve in the browser (or the time runs out). Call it off the GUI thread."""
-    cid, secret = client_keys()
-    if not cid or not secret:
-        return False, "Paste your Google Client ID and Client secret first (see the steps under the buttons)."
+def _authorize(scopes: list[str], cid: str, timeout: float, open_browser, *, offline: bool, page: str,
+               retry_hint: str, nonce: str = "") -> tuple[str, str, str, str]:
+    """Opens Google's account chooser and waits for the answer on a one-use address on this PC.
+    Returns (error, code, redirect, verifier): `error` is a sentence, or "" when `code` is ready to be exchanged."""
     verifier = secrets.token_urlsafe(64)
     challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
     state = secrets.token_urlsafe(16)
     got: dict = {}
     done = threading.Event()
+    body = ("<html><body style='font-family:sans-serif;background:#0a0f14;color:#e6f6ff;text-align:center;padding-top:80px'>"
+            f"<h2>{page}</h2><p>You can close this tab.</p></body></html>").encode()
 
     class H(http.server.BaseHTTPRequestHandler):
         def do_GET(self):
@@ -206,8 +214,6 @@ def connect(timeout: float = 180.0, open_browser=webbrowser.open) -> tuple[bool,
                 got["code"] = (q.get("code") or [""])[0]
                 got["error"] = (q.get("error") or [""])[0]
                 got["state"] = (q.get("state") or [""])[0]
-                body = b"<html><body style='font-family:sans-serif;background:#0a0f14;color:#e6f6ff;text-align:center;padding-top:80px'>" \
-                       b"<h2>EV AI is linked to your Google account.</h2><p>You can close this tab.</p></body></html>"
                 self.send_response(200)
                 self.send_header("Content-Type", "text/html; charset=utf-8")
                 self.end_headers()
@@ -224,22 +230,39 @@ def connect(timeout: float = 180.0, open_browser=webbrowser.open) -> tuple[bool,
     redirect = f"http://127.0.0.1:{srv.server_port}"
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     try:
-        url = _AUTH + "?" + urllib.parse.urlencode({
-            "client_id": cid, "redirect_uri": redirect, "response_type": "code", "scope": " ".join(SCOPES),
-            "code_challenge": challenge, "code_challenge_method": "S256", "state": state,
-            "access_type": "offline", "prompt": "select_account consent"})   # shows the "Choose an account" screen
-        open_browser(url)
+        params = {"client_id": cid, "redirect_uri": redirect, "response_type": "code", "scope": " ".join(scopes),
+                  "code_challenge": challenge, "code_challenge_method": "S256", "state": state}
+        if offline:
+            params.update({"access_type": "offline", "prompt": "select_account consent"})   # "Choose an account" screen
+        else:
+            params["prompt"] = "select_account"
+        if nonce:
+            params["nonce"] = nonce
+        open_browser(_AUTH + "?" + urllib.parse.urlencode(params))
         if not done.wait(timeout):
-            return False, "Timed out waiting for you to approve in the browser. Press CONNECT to try again."
+            return f"Timed out waiting for you to approve in the browser. {retry_hint}", "", redirect, verifier
     finally:
         srv.shutdown()
         srv.server_close()
     if got.get("error") or not got.get("code"):
-        return False, f"Google sign-in was cancelled ({got.get('error') or 'no code'})."
+        return f"Google sign-in was cancelled ({got.get('error') or 'no code'}).", "", redirect, verifier
     if got.get("state") != state:
-        return False, "Sign-in answer did not match (possible interference). Nothing was saved."
+        return "Sign-in answer did not match (possible interference). Nothing was saved.", "", redirect, verifier
+    return "", got["code"], redirect, verifier
+
+
+def connect(timeout: float = 180.0, open_browser=webbrowser.open) -> tuple[bool, str]:
+    """Runs the sign-in. Blocks until you approve in the browser (or the time runs out). Call it off the GUI thread."""
+    cid, secret = client_keys()
+    if not cid or not secret:
+        return False, "Paste your Google Client ID and Client secret first (see the steps under the buttons)."
+    err, code, redirect, verifier = _authorize(SCOPES, cid, timeout, open_browser, offline=True,
+                                               page="EV AI is linked to your Google account.",
+                                               retry_hint="Press CONNECT to try again.")
+    if err:
+        return False, err
     try:
-        r = _post_form(_TOKEN_URL, {"client_id": cid, "client_secret": secret, "code": got["code"], "redirect_uri": redirect,
+        r = _post_form(_TOKEN_URL, {"client_id": cid, "client_secret": secret, "code": code, "redirect_uri": redirect,
                                     "grant_type": "authorization_code", "code_verifier": verifier})
     except GoogleError as e:
         return False, str(e)
@@ -248,6 +271,52 @@ def connect(timeout: float = 180.0, open_browser=webbrowser.open) -> tuple[bool,
     _store({"refresh_token": r["refresh_token"], "access_token": r.get("access_token", ""), "scope": r.get("scope", ""),
             "expires_at": time.time() + int(r.get("expires_in", 3000)), "email": _jwt_email(r.get("id_token", ""))})
     return True, status()
+
+
+def _jwt_claims(id_token: str) -> dict:
+    try:
+        part = id_token.split(".")[1]
+        part += "=" * (-len(part) % 4)
+        d = json.loads(base64.urlsafe_b64decode(part))
+        return d if isinstance(d, dict) else {}
+    except Exception:
+        return {}
+
+
+def can_sign_in() -> bool:
+    cid, secret = client_keys()
+    return bool(cid and secret)
+
+
+def sign_in_identity(timeout: float = 180.0, open_browser=webbrowser.open) -> tuple[bool, str, dict]:
+    """"Continue with Google": proves which Gmail this person owns. Asks only for the name, address and picture, keeps
+    no token afterwards, and returns {"sub", "email", "email_verified", "name", "picture"}. Off the GUI thread."""
+    cid, secret = client_keys()
+    if not cid or not secret:
+        return False, "Google sign-in isn't set up in this copy of EV AI yet. Use your Gmail and a password instead.", {}
+    nonce = secrets.token_urlsafe(16)
+    err, code, redirect, verifier = _authorize(["openid", "email", "profile"], cid, timeout, open_browser, offline=False,
+                                               page="You're signed in to EV AI with Google.", retry_hint="Try again.",
+                                               nonce=nonce)
+    if err:
+        return False, err, {}
+    try:
+        r = _post_form(_TOKEN_URL, {"client_id": cid, "client_secret": secret, "code": code, "redirect_uri": redirect,
+                                    "grant_type": "authorization_code", "code_verifier": verifier})
+    except GoogleError as e:
+        return False, str(e), {}
+    claims = _jwt_claims(r.get("id_token", ""))        # came straight from Google's token address over TLS
+    iss_ok = claims.get("iss") in ("https://accounts.google.com", "accounts.google.com")
+    aud_ok = claims.get("aud") == cid
+    try:
+        fresh = float(claims.get("exp", 0)) > time.time() - 60
+    except (TypeError, ValueError):
+        fresh = False
+    if not (iss_ok and aud_ok and fresh and claims.get("nonce") == nonce and claims.get("sub") and claims.get("email")):
+        return False, "Google's answer couldn't be checked, so nothing was done. Try again.", {}
+    verified = str(claims.get("email_verified")).lower() == "true"
+    return True, "ok", {"sub": str(claims["sub"]), "email": str(claims["email"]).lower(), "email_verified": verified,
+                        "name": str(claims.get("name") or ""), "picture": str(claims.get("picture") or "")}
 
 
 def disconnect() -> str:
@@ -259,7 +328,7 @@ def disconnect() -> str:
         except GoogleError:
             pass
     try:
-        _TOKEN.unlink()
+        _path().unlink()
     except OSError:
         pass
     return "Google account disconnected."

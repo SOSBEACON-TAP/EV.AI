@@ -27,6 +27,7 @@ from pathlib import Path
 from datetime import datetime, timezone
 
 from config import settings
+from core import userctx
 
 _SENSITIVE_PATTERNS = [
     re.compile(r"\bpassword\b", re.IGNORECASE),
@@ -102,7 +103,7 @@ class MemoryStore:
     def __init__(self, db_path: str | None = None):
         # settings.db_file resolves against the project folder, so the database
         # lands in the same place no matter what folder EV AI was launched from.
-        path = Path(db_path) if db_path else settings.db_file
+        path = Path(db_path) if db_path else userctx.resolve(settings.db_file)
         path.parent.mkdir(parents=True, exist_ok=True)
         self._conn = sqlite3.connect(str(path), check_same_thread=False)
         self._conn.execute("""

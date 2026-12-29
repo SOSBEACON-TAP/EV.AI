@@ -15,20 +15,27 @@ import re
 from config import APP_ROOT
 
 _PATH = APP_ROOT / "data" / "contacts.json"
+from core import userctx  # noqa: E402
+
+
+def _p():
+    """This person's copy of the file (a private folder for every account but the first)."""
+    return userctx.resolve(_PATH)
+
 _EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 
 def _load() -> dict:
     try:
-        data = json.loads(_PATH.read_text(encoding="utf-8"))
+        data = json.loads(_p().read_text(encoding="utf-8"))
         return data if isinstance(data, dict) else {}
     except (OSError, ValueError):
         return {}
 
 
 def _save(data: dict) -> None:
-    _PATH.parent.mkdir(parents=True, exist_ok=True)
-    _PATH.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+    _p().parent.mkdir(parents=True, exist_ok=True)
+    _p().write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
 
 
 def clean_phone(text: str) -> str:

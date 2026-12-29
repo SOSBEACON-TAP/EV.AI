@@ -14,21 +14,28 @@ from datetime import datetime, timedelta
 from config import APP_ROOT
 
 _PATH = APP_ROOT / "data" / "scheduled_sends.json"
+from core import userctx  # noqa: E402
+
+
+def _p():
+    """This person's copy of the file (a private folder for every account but the first)."""
+    return userctx.resolve(_PATH)
+
 _LOCK = threading.Lock()
 KINDS = ("email", "whatsapp")
 
 
 def _load() -> list[dict]:
     try:
-        d = json.loads(_PATH.read_text(encoding="utf-8"))
+        d = json.loads(_p().read_text(encoding="utf-8"))
         return d if isinstance(d, list) else []
     except (OSError, ValueError):
         return []
 
 
 def _save(items: list[dict]) -> None:
-    _PATH.parent.mkdir(parents=True, exist_ok=True)
-    _PATH.write_text(json.dumps(items, indent=1, ensure_ascii=False), encoding="utf-8")
+    _p().parent.mkdir(parents=True, exist_ok=True)
+    _p().write_text(json.dumps(items, indent=1, ensure_ascii=False), encoding="utf-8")
 
 
 def parse_when(when: str = "", in_minutes: int = 0) -> datetime | None:

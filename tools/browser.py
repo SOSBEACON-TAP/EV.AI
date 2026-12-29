@@ -25,6 +25,11 @@ def _bookmarks_path() -> Path:
 
 _BOOKMARKS_PATH = _bookmarks_path()
 
+
+def _bookmarks_file() -> Path:
+    from core import userctx
+    return userctx.resolve(_BOOKMARKS_PATH)
+
 _DEFAULT_SITES = {
     "youtube": "https://youtube.com",
     "google": "https://google.com",
@@ -39,17 +44,17 @@ _DEFAULT_SITES = {
 
 
 def _load_bookmarks() -> dict:
-    if not _BOOKMARKS_PATH.exists():
+    if not _bookmarks_file().exists():
         return {}
     try:
-        return json.loads(_BOOKMARKS_PATH.read_text(encoding="utf-8"))
+        return json.loads(_bookmarks_file().read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
         return {}
 
 
 def _save_bookmarks(bookmarks: dict) -> None:
-    _BOOKMARKS_PATH.parent.mkdir(parents=True, exist_ok=True)
-    _BOOKMARKS_PATH.write_text(json.dumps(bookmarks, indent=2), encoding="utf-8")
+    _bookmarks_file().parent.mkdir(parents=True, exist_ok=True)
+    _bookmarks_file().write_text(json.dumps(bookmarks, indent=2), encoding="utf-8")
 
 
 def _normalize_url(target: str) -> str:

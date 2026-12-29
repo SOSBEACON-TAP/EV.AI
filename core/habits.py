@@ -18,6 +18,13 @@ from config import APP_ROOT
 from core import replay
 
 _PATH = Path(APP_ROOT) / "data" / "habits.json"
+from core import userctx  # noqa: E402
+
+
+def _p():
+    """This person's copy of the file (a private folder for every account but the first)."""
+    return userctx.resolve(_PATH)
+
 _LOCK = threading.Lock()
 _GAP = 90
 _DAYS = 30
@@ -27,7 +34,7 @@ _state = {"prev": None}
 
 def _load() -> dict:
     try:
-        d = json.loads(_PATH.read_text(encoding="utf-8"))
+        d = json.loads(_p().read_text(encoding="utf-8"))
         if isinstance(d, dict):
             d.setdefault("counts", {})
             d.setdefault("dismissed", [])
@@ -38,8 +45,8 @@ def _load() -> dict:
 
 
 def _save(d: dict) -> None:
-    _PATH.parent.mkdir(parents=True, exist_ok=True)
-    _PATH.write_text(json.dumps(d), encoding="utf-8")
+    _p().parent.mkdir(parents=True, exist_ok=True)
+    _p().write_text(json.dumps(d), encoding="utf-8")
 
 
 def _step(name: str, args: dict) -> dict:

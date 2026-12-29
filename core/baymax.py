@@ -17,6 +17,13 @@ from datetime import date
 from config import APP_ROOT
 
 _PATH = APP_ROOT / "data" / "baymax.json"
+from core import userctx  # noqa: E402
+
+
+def _p():
+    """This person's copy of the file (a private folder for every account but the first)."""
+    return userctx.resolve(_PATH)
+
 KINDS = ("water", "break", "heart_rate", "steps", "sleep_hours", "mood")
 
 EMERGENCY_NUMBERS = "India: 112 (all emergencies), 108 (ambulance), 100 (police). Elsewhere: 911 (US), 999 (UK), 112 (EU)."
@@ -32,7 +39,7 @@ _MOODS = {
 
 def _load() -> dict:
     try:
-        d = json.loads(_PATH.read_text(encoding="utf-8"))
+        d = json.loads(_p().read_text(encoding="utf-8"))
         return d if isinstance(d, dict) else {}
     except (OSError, ValueError):
         return {}
@@ -40,8 +47,8 @@ def _load() -> dict:
 
 def _save(d: dict) -> None:
     try:
-        _PATH.parent.mkdir(parents=True, exist_ok=True)
-        _PATH.write_text(json.dumps(d, indent=2, ensure_ascii=False), encoding="utf-8")
+        _p().parent.mkdir(parents=True, exist_ok=True)
+        _p().write_text(json.dumps(d, indent=2, ensure_ascii=False), encoding="utf-8")
     except OSError:
         pass
 

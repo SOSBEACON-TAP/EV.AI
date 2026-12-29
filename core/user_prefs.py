@@ -19,6 +19,8 @@ import sys
 import time
 from pathlib import Path
 
+from core import userctx
+
 DEFAULTS = {
     "theme": "dark",             # "dark" | "light"
     "speak_replies": True,       # read replies aloud (TTS)
@@ -107,6 +109,10 @@ DEFAULTS = {
     "custom_accent2": "#3C8CF0",       # custom theme: right/action accent
     "custom_bg": "#10131E",            # custom theme: background
     "presets_json": "{}",              # saved looks: name -> settings
+    # -- your EV account (chosen on first start, editable in Settings) ---------------------
+    "language": "en",                  # the language EV answers in ("en", "hi", "es", ...)
+    "response_style": "conversational",  # "short" | "conversational" | "detailed" | "technical"
+    "ev_voice": "",                    # EV's own voice picked at setup (an Edge voice id); blank = the voice in .env
 }
 
 GESTURE_KEYS = tuple(k for k in DEFAULTS if k.startswith("gesture"))
@@ -119,7 +125,7 @@ def _root() -> Path:
 
 
 def _path() -> Path:
-    return _root() / "data" / "user_prefs.json"
+    return userctx.resolve(_root() / "data" / "user_prefs.json")       # a private folder for every account but the first
 
 
 def _backup_path() -> Path:
@@ -131,9 +137,9 @@ def _roam_path():
     app folder during an update can never wipe the settings. EV_PREFS_ROAM overrides (tests)."""
     override = os.environ.get("EV_PREFS_ROAM")
     if override:
-        return Path(override)
+        return userctx.roam_variant(Path(override))
     if sys.platform == "win32" and os.environ.get("APPDATA"):
-        return Path(os.environ["APPDATA"]) / "EV_AI" / "user_prefs.json"
+        return userctx.roam_variant(Path(os.environ["APPDATA"]) / "EV_AI" / "user_prefs.json")
     return None
 
 

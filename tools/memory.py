@@ -11,9 +11,24 @@ through this same instance, so reads and writes stay consistent no
 matter which path they came from.
 """
 
+from core import userctx
 from core.memory import MemoryStore
 
 _store: MemoryStore | None = None
+
+
+def reset_store() -> None:
+    """Lets go of the shared store, so the next use opens the signed-in person's own database."""
+    global _store
+    old, _store = _store, None
+    if old is not None:
+        try:
+            old._conn.close()
+        except Exception:                         # noqa: BLE001
+            pass
+
+
+userctx.on_change(reset_store)
 
 
 def get_store() -> MemoryStore:

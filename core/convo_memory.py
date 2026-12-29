@@ -27,7 +27,8 @@ def _file() -> Path:
         root = Path(sys.executable).resolve().parent
     else:
         root = Path(__file__).resolve().parent.parent
-    return root / "data" / "convo_summary.json"
+    from core import userctx
+    return userctx.resolve(root / "data" / "convo_summary.json")
 
 
 def _enabled() -> bool:
