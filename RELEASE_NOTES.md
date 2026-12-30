@@ -1,3 +1,10 @@
+EV AI 1.0.69 (build 108)
+
+FIXED
+- Friend games: an invitation that is withdrawn or too old no longer leaves a Play button that starts a game against nobody; a late "accept" after a timeout is told to stop; a repeated message can no longer restart a running Tic-Tac-Toe game; closing the games window declines a pending invitation; the board no longer looks clickable on the other player's turn.
+- Google location in the Ultron radar no longer waits the full time if the browser opens an idle connection first.
+- The home-screen buttons hidden with the old Settings option are shown again (that option was removed in 1.0.67).
+
 EV AI 1.0.68 (build 107)
 
 NEW

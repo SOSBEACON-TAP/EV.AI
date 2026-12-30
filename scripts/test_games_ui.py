@@ -100,4 +100,16 @@ send_as(da, da._open_ttt); pump(); send_as(db, db._decline_invite); pump()
 assert da.match is None
 # junk invitation id / wrong match is ignored
 db.on_game_event({"fid": fb, "name": "Asha", "game": {"g": "ttt", "op": "move", "id": "deadbeef", "cell": 1}})
+# an invitation withdrawn before it is answered clears the banner; an old one is refused
+send_as(da, da._open_ttt); pump(); assert db.invite and db.banner.isVisible()
+send_as(da, da._back); pump(); assert db.invite is None and not db.banner.isVisible()
+send_as(da, da._open_ttt); pump(); db.invite["at"] -= 100
+send_as(db, db._accept_invite); pump(); assert db.match is None and da.match is None
+send_as(da, da._back); pump()
+# a forged "accept" in the middle of a running game does nothing
+send_as(da, da._open_ttt); pump(); send_as(db, db._accept_invite); pump()
+board = list(da.ttt_board); mine = da.ttt_mine
+da.on_game_event({"fid": fa, "name": "Raj", "game": {"g": "ttt", "op": "accept", "id": da.match["id"]}})
+assert da.ttt_mine == mine and da.ttt_board == board
+send_as(da, da._back); pump()
 print("games ui OK")

@@ -115,6 +115,7 @@ def browser_location(timeout: float = 75, open_browser=None) -> dict | None:
     got: dict = {}
 
     class H(http.server.BaseHTTPRequestHandler):
+        timeout = 5                       # an idle pre-connect socket from the browser must not block the page
         def log_message(self, *a):
             pass
 
@@ -150,7 +151,8 @@ def browser_location(timeout: float = 75, open_browser=None) -> dict | None:
             self.end_headers()
 
     try:
-        srv = http.server.HTTPServer(("127.0.0.1", 0), H)
+        srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+        srv.daemon_threads = True
     except OSError:
         return None
     srv.timeout = 0.5

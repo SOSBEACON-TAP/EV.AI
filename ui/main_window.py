@@ -606,7 +606,7 @@ class MainWindow(QMainWindow):
     def apply_home_layout(self) -> None:
         """Show/hide and resize the MODE panel buttons as set in Settings > HOME SCREEN."""
         from core import home_layout
-        hidden, sizes = home_layout.hidden(), home_layout.sizes()
+        hidden, sizes = set(), {}                 # the Settings block for this was removed: always show everything
         groups = (self._mode_grid, ("normal", "automatic", "serious", "deep")), \
                  (self._tool_grid, ("observe", "video", "song", "focus", "insights", "finder"))
         for grid, keys in groups:

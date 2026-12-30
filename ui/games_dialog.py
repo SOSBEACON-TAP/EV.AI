@@ -202,9 +202,13 @@ class GamesDialog(QDialog):
         m = self.match
         if m is not None and m["state"] == "waiting" and time.time() - m["since"] > _INVITE_WAIT_S:
             name = m["name"]
-            self._end_match()
+            self._end_match(tell=True)
             self._go(0)
             self._say(f"{name} didn't answer. They need EV AI open to get the invitation.")
+
+    def _clear_invite(self) -> None:
+        self.invite = None
+        self.banner.setVisible(False)
 
     def showEvent(self, event):
         self._refresh_opponents()
@@ -212,12 +216,16 @@ class GamesDialog(QDialog):
 
     def closeEvent(self, event):
         self._snake_timer.stop()
+        if self.invite is not None:
+            self._decline_invite()
         if self.match is not None:
             self._end_match(tell=True)
         super().closeEvent(event)
 
     def reject(self):
         self._snake_timer.stop()
+        if self.invite is not None:
+            self._decline_invite()
         if self.match is not None:
             self._end_match(tell=True)
         super().reject()
@@ -379,7 +387,6 @@ class GamesDialog(QDialog):
             b.setText("")
         self.ttt_again.setVisible(False)
         self._ttt_show()
-        self._ttt_enable(True)
 
     def _ttt_enable(self, on: bool) -> None:
         for i, b in enumerate(self.ttt_cells):
@@ -643,9 +650,12 @@ class GamesDialog(QDialog):
             if self.match is not None or self.invite is not None:
                 self._send_to(fid, {"g": game, "op": "decline", "id": mid})        # busy
                 return
-            self.invite = {"g": game, "id": mid, "fid": fid, "name": name}
+            self.invite = {"g": game, "id": mid, "fid": fid, "name": name, "at": time.time()}
             self.banner_text.setText(f"{name} wants to play {G.GAME_TITLES[game]}.")
             self.banner.setVisible(True)
+            return
+        if op in ("quit", "decline") and self.invite and self.invite["id"] == mid and self.invite["fid"] == fid:
+            self._clear_invite()                                    # the inviter gave up before we answered
             return
         m = self.match
         if m is None or m["id"] != mid or m["fid"] != fid or m["g"] != game:
@@ -667,7 +677,7 @@ class GamesDialog(QDialog):
                 else:
                     self._rps_enable(True)
                     self.rps_info.setText("Pick one.")
-            elif game == "ttt":                                           # play again with swapped sides
+            elif game == "ttt" and self.ttt_over and self.ttt_mine == "X":   # rematch: only O may ask, and only when done
                 mine = "O" if self.ttt_mine == "X" else "X"
                 self._ttt_reset(mine)
         elif op == "move" and game == "ttt" and m["state"] == "playing":
@@ -683,7 +693,11 @@ class GamesDialog(QDialog):
     def _accept_invite(self) -> None:
         inv, self.invite = self.invite, None
         self.banner.setVisible(False)
-        if inv is None or self.match is not None:
+        if inv is None:
+            return
+        if self.match is not None or time.time() - inv.get("at", 0) > _INVITE_WAIT_S - 5:
+            self._send_to(inv["fid"], {"g": inv["g"], "op": "decline", "id": inv["id"]})     # busy, or too old to still be waiting
+            self._say("That invitation has expired." if self.match is None else "Finish your current game first.")
             return
         self._start_match(inv["g"], inv["id"], inv["fid"], inv["name"], "playing")
         self._send({"g": inv["g"], "op": "accept", "id": inv["id"]})
