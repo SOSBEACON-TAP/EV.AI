@@ -16,6 +16,12 @@ const PER_MINUTE = parseInt(Deno.env.get("EV_AI_MINUTE_LIMIT") ?? "12");
 const MAX_TOKENS = parseInt(Deno.env.get("EV_AI_MAX_TOKENS") ?? "2000");
 const ANON_DAILY = parseInt(Deno.env.get("EV_AI_ANON_LIMIT") ?? "40");
 const PUBLISHABLE = Deno.env.get("EV_PUBLISHABLE_KEY") ?? ""; // the project's public key (it is public by design)
+// Up to three Groq keys (GROQ_API_KEY, GROQ_API_KEY_2, GROQ_API_KEY_3). Requests are spread over them, and when one is
+// rate-limited or refused the next one is used at once; a key that was limited rests for a minute.
+const KEYS = ["GROQ_API_KEY", "GROQ_API_KEY_2", "GROQ_API_KEY_3"]
+  .map((n) => (Deno.env.get(n) ?? "").trim()).filter(Boolean);
+const resting = new Map<number, number>();
+let turn = 0;
 const MAX_BODY = 1_500_000; // bytes (screenshots for Observe mode travel as images)
 
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
@@ -72,16 +78,31 @@ Deno.serve(async (req) => {
     if (b[k] !== undefined) out[k] = b[k];
   }
 
-  // 4. forward with the server-side key
-  let up: Response;
-  try {
-    up = await fetch(GROQ_URL, {
-      method: "POST",
-      headers: { "content-type": "application/json", authorization: `Bearer ${Deno.env.get("GROQ_API_KEY")}` },
-      body: JSON.stringify(out),
-    });
-  } catch {
-    return err(502, "The AI service could not be reached.");
+  // 4. forward with a server-side key, switching keys when one is limited
+  if (KEYS.length === 0) return err(500, "The free AI is not set up on the server (no GROQ_API_KEY secret).");
+  const payload = JSON.stringify(out);
+  const first = turn++ % KEYS.length;
+  let last: Response | null = null;
+  for (let i = 0; i < KEYS.length; i++) {
+    const k = (first + i) % KEYS.length;
+    if ((resting.get(k) ?? 0) > Date.now() && i < KEYS.length - 1) continue; // resting: try the next one first
+    let up: Response;
+    try {
+      up = await fetch(GROQ_URL, {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: `Bearer ${KEYS[k]}` },
+        body: payload,
+      });
+    } catch {
+      continue; // network trouble: try the next key
+    }
+    if (up.status === 429 || up.status === 401 || up.status === 403 || up.status >= 500) {
+      if (up.status === 429) resting.set(k, Date.now() + 60_000);
+      last = up;
+      continue;
+    }
+    return new Response(await up.text(), { status: up.status, headers: { "content-type": "application/json" } });
   }
-  return new Response(await up.text(), { status: up.status, headers: { "content-type": "application/json" } });
+  if (last) return new Response(await last.text(), { status: last.status, headers: { "content-type": "application/json" } });
+  return err(502, "The AI service could not be reached.");
 });

@@ -11,6 +11,10 @@ address, so everyone can use EV with no setup and nobody can use everything up.
 3. **Install the Supabase CLI** and log in: `supabase login`, then `supabase link --project-ref nsgoicmtsiwzftpdfjmw`.
 4. **Store the key as a secret** (typed on your own computer):
    `supabase secrets set GROQ_API_KEY=<your key>`
+   For more room you can add up to two more keys: `GROQ_API_KEY_2` and `GROQ_API_KEY_3`. The server spreads requests over
+   them and switches to the next one at once when one is rate-limited (a limited key rests for a minute). Only use keys
+   you are allowed to have: Groq's terms may not allow making extra free accounts just to get around limits. Keys from
+   a paid plan or your own organisation are fine.
 5. **Deploy:** copy `index.ts` to `supabase/functions/ai-chat/index.ts` in a folder where you ran `supabase init`, then
    `supabase functions deploy ai-chat --no-verify-jwt` (the function checks the login itself).
    (If the Edge Functions page lets you create a function in the browser, paste `index.ts` there, name it `ai-chat`, and
