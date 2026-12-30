@@ -1,6 +1,7 @@
-EV AI 1.0.73 (build 112)
+EV AI 1.0.73 (build 113)
 
 NEW
+- Observation mode (Edith's screen watching) is now locked. The button shows a lock, and it stays locked until the unlock word is typed in the chat box. After that it works as before, for that account.
 - No API key needed: if you have not set a key, EV uses its free AI. It works for everyone, with a daily limit per person (a bigger limit when you are signed in to your EV account). This needs the AI server in relay/ai_proxy to be deployed once by the developer.
 - Offline AI: choose "Offline on this PC (Ollama, no key)" in Settings > YOUR EV ACCOUNT > AI provider & API key. Step 1 opens the Ollama download page, step 2 downloads the AI model (about 2 GB, once) with a progress count. After that EV answers with no internet and nothing leaves your PC.
 - Automatic backup: when the free AI is busy, its daily limit is used up, or you are offline, EV switches to the offline AI if it is set up.

@@ -848,7 +848,7 @@ class MainWindow(QMainWindow):
         tool_grid = QGridLayout()
         self._tool_grid = tool_grid
         tool_grid.setSpacing(5)
-        self.observe_toggle_btn = HoverButton("👁 EDITH: OFF")
+        self.observe_toggle_btn = HoverButton(self._observe_idle_text())
         self.observe_toggle_btn.setCheckable(True)
         self.observe_toggle_btn.clicked.connect(self._toggle_observation)
         self.observe_toggle_btn.setEnabled(AI_AVAILABLE)
@@ -1581,6 +1581,8 @@ class MainWindow(QMainWindow):
         this closes that gap. The UI additionally disables Send/quick
         actions while busy (see _apply_state) as a second line of defense.
         """
+        if self._try_unlock_observe(text):
+            return
         if self._state != AIState.IDLE:
             return
         if getattr(self, "_ultron_on", False):        # Ultron mode: security commands + AI Defender only
@@ -1906,6 +1908,8 @@ class MainWindow(QMainWindow):
             self._append_conversation("EV", "Edith needs the AI, which isn't available right now.")
             return
         if self._observing or getattr(self, "_shrinking", False):
+            return
+        if self._observe_locked_notice():
             return
         if not self.isVisible() or self.isMinimized():
             self._start_observation()                    # nothing to shrink: just bring the HUD up
@@ -2861,7 +2865,40 @@ class MainWindow(QMainWindow):
         except Exception as e:
             print(f"[EV AI] overdrive cleanup: {e}")
 
+    _UNLOCK_WORD = "snp"
+
+    @staticmethod
+    def _observe_unlocked() -> bool:
+        return bool(user_prefs.get("observe_unlocked"))
+
+    def _observe_idle_text(self) -> str:
+        return "👁 EDITH: OFF" if self._observe_unlocked() else "👁 EDITH 🔒"
+
+    def _try_unlock_observe(self, text: str) -> bool:
+        """Typing the unlock word opens Observation mode (until then it is locked). True when `text` was that word."""
+        if text.strip().lower() != self._UNLOCK_WORD:
+            return False
+        if self._observe_unlocked():
+            self._append_conversation("EV", "Observation mode is already unlocked.")
+        else:
+            user_prefs.set_value("observe_unlocked", True)
+            self.observe_toggle_btn.setText(self._observe_idle_text())
+            self.observe_toggle_btn.setToolTip("")
+            self._append_conversation("EV", "Observation mode is unlocked.")
+        return True
+
+    def _observe_locked_notice(self) -> bool:
+        """True (and says so) when Observation mode is still locked."""
+        if self._observe_unlocked():
+            return False
+        self.observe_toggle_btn.setChecked(False)
+        self.observe_toggle_btn.setToolTip("Locked")
+        self._append_conversation("EV", "Observation mode is locked.")
+        return True
+
     def _start_observation(self):
+        if self._observe_locked_notice():
+            return
         old = getattr(self, "_observe_timer", None)
         if old is not None:
             old.stop()                                   # never leave two observation timers running
@@ -2883,7 +2920,7 @@ class MainWindow(QMainWindow):
             import traceback
             print(traceback.format_exc())
             self._observing = False
-            self.observe_toggle_btn.setText("👁 EDITH: OFF")
+            self.observe_toggle_btn.setText(self._observe_idle_text())
             self.observe_toggle_btn.setChecked(False)
             if self._observe_timer is not None:
                 self._observe_timer.stop()
@@ -2893,7 +2930,7 @@ class MainWindow(QMainWindow):
 
     def _stop_observation(self):
         self._observing = False
-        self.observe_toggle_btn.setText("👁 EDITH: OFF")
+        self.observe_toggle_btn.setText(self._observe_idle_text())
         self.observe_toggle_btn.setChecked(False)
         if self._observe_timer is not None:
             self._observe_timer.stop()
