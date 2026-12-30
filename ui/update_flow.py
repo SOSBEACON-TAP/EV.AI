@@ -137,15 +137,13 @@ class UpdateFlow(QObject):
         box.setText(f"Version {latest} is available (you have {settings.APP_VERSION}).{notes}\n\n"
                     "Download and install it now? Your settings, memory and keys are kept, and the "
                     "files being replaced are backed up first.")
-        now_btn = box.addButton("Update now", QMessageBox.AcceptRole)
-        silent_btn = box.addButton("Update silently", QMessageBox.AcceptRole)
+        update_btn = box.addButton("Update", QMessageBox.AcceptRole)    # always the quiet kind: no full-screen page
         box.addButton("Later", QMessageBox.RejectRole)
-        silent_btn.setToolTip("Download in the background without the full-screen updating page, so it never covers what you're doing")
+        update_btn.setToolTip("Downloads in the background, so it never covers what you're doing")
         box.exec()
-        clicked = box.clickedButton()
-        if clicked not in (now_btn, silent_btn):
+        if box.clickedButton() is not update_btn:
             return
-        silent = clicked is silent_btn
+        silent = True
         self._busy("Updating… 0%")
         self._screen = None
         if not silent:
@@ -156,7 +154,7 @@ class UpdateFlow(QObject):
         self._install_worker = InstallWorker(settings.UPDATE_CHECK_URL, self)
 
         def on_progress(pct):
-            self._button.setText(f"Updating… {pct}%" + (" (silent)" if silent else ""))
+            self._button.setText(f"Updating… {pct}%")
             if self._screen is not None:
                 self._screen.set_progress(pct)
         self._install_worker.progress.connect(on_progress)

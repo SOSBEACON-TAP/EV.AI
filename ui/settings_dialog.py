@@ -259,6 +259,7 @@ class SettingsDialog(QDialog):
         root.addWidget(_note_label("Professional = precise and formal. Friendly = warm and upbeat. "
                                    "Humorous = playful. Applies from the next reply; it never changes what EV is allowed to do."))
 
+        root = _unseen_lay                      # per-personality voices and START VOICE: removed from this window
         self._voice_check = WrapCheckBox("Give each personality its own voice (natural voices, needs internet)")
         self._voice_check.setChecked(user_prefs.get("voice_per_personality"))
         self._voice_check.toggled.connect(lambda on: user_prefs.set_value("voice_per_personality", on))
@@ -286,6 +287,7 @@ class SettingsDialog(QDialog):
         root.addWidget(self._voice_preview_btn)
         root.addWidget(_note_label("If the natural voice can't be reached, EV uses the offline Windows voice instead. "
                                    "Default keeps the voice from account settings."))
+        root = _real_root
 
         root.addWidget(_divider())
 

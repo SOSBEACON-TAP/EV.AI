@@ -1,3 +1,10 @@
+EV AI 1.0.72 (build 111)
+
+CHANGED
+- Updates: the "Update now" choice is gone. There is one button, "Update" (it downloads quietly in the background, no full-screen page), and "Later".
+- Removed from the AI window (now "AI provider & API key"): the email account (Outlook/SMTP and its app password), the Google sign-in block with the mail service address, and the voice block (wake word, speech engine, Edge voice name). The saved values are kept as they were.
+- Removed from Settings > PERSONALITY: "Give each personality its own voice", START VOICE and the three personality voices. "How EV talks" stays.
+
 EV AI 1.0.71 (build 110)
 
 CHANGED

@@ -174,7 +174,7 @@ def _secret_field(has_saved: bool) -> QLineEdit:
 class AccountsDialog(QDialog):
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setWindowTitle(f"{settings.APP_NAME} — AI, email & voice")
+        self.setWindowTitle(f"{settings.APP_NAME} — AI provider & API key")
         self.setFixedWidth(420)
         self.setMaximumHeight(640)
         self.setStyleSheet(dialog_stylesheet(user_prefs.get("theme")))
@@ -246,7 +246,10 @@ class AccountsDialog(QDialog):
         self._check_key_btn.clicked.connect(self._on_check_key)
         root.addWidget(self._check_key_btn)
 
-        root.addWidget(_divider())
+        # Email, Google and Voice are no longer shown here (removed on request); they are still built, into a layout nobody
+        # sees, so saving keeps their current values.
+        self._unseen = QWidget()
+        root = QVBoxLayout(self._unseen)
 
         # -- Email ---------------------------------------------------------
         root.addWidget(_section("EMAIL ACCOUNT (for sending email)"))

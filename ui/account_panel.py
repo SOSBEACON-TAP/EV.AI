@@ -199,10 +199,9 @@ class EVAccountDialog(QDialog):
         self.col.addLayout(row)
 
     def _keys_card(self) -> None:
-        lay = self._card("API keys, email & voice",
-                         "Change the AI provider and its API key, the email (Outlook) account and the voice. "
-                         "Keys stay on this PC and are never uploaded.")
-        lay.addWidget(W.make_button("Open API keys & email…", "", self._open_keys))
+        lay = self._card("AI provider & API key",
+                         "Change the AI provider, its model and its API key. Keys stay on this PC and are never uploaded.")
+        lay.addWidget(W.make_button("Open AI provider & API key…", "", self._open_keys))
 
     def _open_keys(self) -> None:
         from ui.accounts_dialog import AccountsDialog
