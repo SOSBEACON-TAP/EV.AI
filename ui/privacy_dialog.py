@@ -109,12 +109,19 @@ class PrivacyDialog(QDialog):
 
         # -- services --------------------------------------------------------
         root.addWidget(_section_title("CONNECTED SERVICES"))
-        provider = (settings.AI_PROVIDER or "—").title()
-        key_state = "key saved" if settings.AI_API_KEY else "no key"
-        root.addWidget(_row("AI provider", f"{provider} ({key_state})"))
-        root.addWidget(_note_label("What you type or say to EV is sent to this provider to get a "
-                                   "reply. Screenshots are sent only while Observe is on, or when "
-                                   "you attach an image."))
+        prov = (settings.AI_PROVIDER or "").lower()
+        if prov == "local":
+            shown, note = "Offline AI on this PC (Ollama)", "What you type stays on this PC."
+        elif prov == "ev_free" or (not settings.AI_API_KEY and prov not in ("local",)):
+            shown = "EV free AI (no key)"
+            note = ("What you type or say to EV goes through EV's own AI server to get a reply. "
+                    "Screenshots are sent only while Observe is on, or when you attach an image.")
+        else:
+            shown = f"{prov.title() or '—'} ({'key saved' if settings.AI_API_KEY else 'no key'})"
+            note = ("What you type or say to EV is sent to this provider to get a reply. Screenshots are sent "
+                    "only while Observe is on, or when you attach an image.")
+        root.addWidget(_row("AI provider", shown))
+        root.addWidget(_note_label(note))
         email = settings.EMAIL_ADDRESS or "not set up"
         root.addWidget(_row("Email account", email))
         wa = userctx.resolve(settings.whatsapp_profile_path)

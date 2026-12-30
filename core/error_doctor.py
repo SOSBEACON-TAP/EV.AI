@@ -152,9 +152,11 @@ def _check_packages():
 
 
 def _check_ai():
+    if (settings.AI_PROVIDER or "").lower() == "local":
+        return (OK, "Using the offline AI on this PC", "")
     if not settings.AI_API_KEY:
-        return (BAD, "No AI key is set",
-                "Open Settings → Open account settings, pick a provider and paste your API key.")
+        return (OK, "No key set: EV uses its free AI",
+                "For your own AI, open Settings → YOUR EV ACCOUNT → AI provider & API key.")
     return (OK, f"AI key set ({settings.AI_PROVIDER})", "")
 
 

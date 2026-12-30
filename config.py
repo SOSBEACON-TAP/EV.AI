@@ -81,7 +81,11 @@ OPENAI_COMPATIBLE = {
     "mistral":    ("https://api.mistral.ai/v1", "mistral-large-latest", "pixtral-large-latest", "MISTRAL_API_KEY"),
     "xai":        ("https://api.x.ai/v1", "grok-4", "grok-4", "XAI_API_KEY"),
     "custom":     ("", "", "", ""),
+    # No key needed: EV's own free AI server (Supabase Edge Function, key kept on the server) and Ollama on this PC.
+    "ev_free":    ("https://nsgoicmtsiwzftpdfjmw.supabase.co/functions/v1/ai-chat", "openai/gpt-oss-120b", "openai/gpt-oss-120b", ""),
+    "local":      ("http://127.0.0.1:11434/v1", "llama3.2", "llama3.2-vision", ""),
 }
+KEYLESS_PROVIDERS = ("ev_free", "local")
 
 
 @dataclass
@@ -231,10 +235,7 @@ class Config:
         Does not raise — EV AI should start even with incomplete config and
         just degrade gracefully (e.g. AI features disabled)."""
         warnings = []
-        if not self.AI_API_KEY:
-            warnings.append(
-                "No AI_API_KEY set — EV's AI brain will be disabled until Stage 3 setup."
-            )
+        # No key is fine: EV then uses its free AI (or the offline AI), see core/brain.py.
         if self.WAKE_WORD.strip() == "":
             warnings.append("WAKE_WORD is empty — falling back to 'hey ev'.")
             self.WAKE_WORD = "hey ev"

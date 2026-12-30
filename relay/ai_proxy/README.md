@@ -1,0 +1,31 @@
+# EV free AI (server side)
+
+Lets every EV user chat with the AI **without their own API key**. The key lives only on this server (a Supabase Edge
+Function); the app never holds it. Signed-in EV users get their own daily limit; people without a cloud account get a smaller limit counted per internet
+address, so everyone can use EV with no setup and nobody can use everything up.
+
+## One-time setup (you do this; never paste the key into chat or into the app)
+
+1. **Get a Groq key** at console.groq.com (free tier). Keep it private.
+2. **Create the usage table:** Supabase dashboard > SQL Editor > paste `schema.sql` > Run.
+3. **Install the Supabase CLI** and log in: `supabase login`, then `supabase link --project-ref nsgoicmtsiwzftpdfjmw`.
+4. **Store the key as a secret** (typed on your own computer):
+   `supabase secrets set GROQ_API_KEY=<your key>`
+5. **Deploy:** copy `index.ts` to `supabase/functions/ai-chat/index.ts` in a folder where you ran `supabase init`, then
+   `supabase functions deploy ai-chat --no-verify-jwt` (the function checks the login itself).
+   (If the Edge Functions page lets you create a function in the browser, paste `index.ts` there, name it `ai-chat`, and
+   add `GROQ_API_KEY` under Secrets.)
+6. **Set the public key secret** (it is the same public key already inside the app; it is not private):
+   `supabase secrets set EV_PUBLISHABLE_KEY=sb_publishable_Prf04f6xymKfs-Uwd6mRXA_HcePpjIP`
+7. Optional secrets: `EV_AI_ANON_LIMIT` (default 40 per internet address per day), `EV_AI_DAILY_LIMIT` (default 300 messages per person per day), `EV_AI_MINUTE_LIMIT` (default 12),
+   `EV_AI_MODELS` (comma list, first is the default; default `openai/gpt-oss-120b,llama-3.3-70b-versatile`),
+   `EV_AI_MAX_TOKENS` (default 2000).
+
+## Check it
+Sign in to EV, open Settings > YOUR EV ACCOUNT > AI provider & API key, choose **EV free AI**, press **Check**.
+
+## Notes
+- Groq's free tier has its own limits shared by *all* users. If many people use EV, upgrade the Groq plan or lower
+  `EV_AI_DAILY_LIMIT`. When the limit is hit EV falls back to the offline AI on the person's PC if they set it up.
+- Everything the person types goes through this function to Groq. Mention that in your privacy page.
+- To stop the free AI at any time: `supabase functions delete ai-chat`.

@@ -1,0 +1,87 @@
+// EV AI free-AI proxy (Supabase Edge Function "ai-chat").
+//
+// The desktop app never holds an AI key. It sends OpenAI-style chat requests here with the person's EV cloud login;
+// this function checks who they are, applies a per-person limit, and forwards the request to Groq with a key that
+// lives only in this function's secrets.
+//
+// Deploy: see README.md in this folder. Secrets needed: GROQ_API_KEY.  Optional: EV_AI_MODELS, EV_AI_DAILY_LIMIT,
+// EV_AI_MINUTE_LIMIT, EV_AI_MAX_TOKENS.
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+
+const GROQ_URL = "https://api.groq.com/openai/v1/chat/completions";
+const MODELS = (Deno.env.get("EV_AI_MODELS") ?? "openai/gpt-oss-120b,llama-3.3-70b-versatile")
+  .split(",").map((s) => s.trim()).filter(Boolean);
+const DAILY = parseInt(Deno.env.get("EV_AI_DAILY_LIMIT") ?? "300");
+const PER_MINUTE = parseInt(Deno.env.get("EV_AI_MINUTE_LIMIT") ?? "12");
+const MAX_TOKENS = parseInt(Deno.env.get("EV_AI_MAX_TOKENS") ?? "2000");
+const ANON_DAILY = parseInt(Deno.env.get("EV_AI_ANON_LIMIT") ?? "40");
+const PUBLISHABLE = Deno.env.get("EV_PUBLISHABLE_KEY") ?? ""; // the project's public key (it is public by design)
+const MAX_BODY = 1_500_000; // bytes (screenshots for Observe mode travel as images)
+
+const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
+  auth: { persistSession: false },
+});
+const recent = new Map<string, number[]>(); // best-effort per-minute limiter (per function instance)
+
+const json = (status: number, body: unknown) =>
+  new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+const err = (status: number, message: string) => json(status, { error: { message } });
+
+Deno.serve(async (req) => {
+  const path = new URL(req.url).pathname;
+  if (req.method !== "POST" || !path.endsWith("/chat/completions")) return err(404, "Not found");
+
+  // 1. who is asking? A signed-in EV user gets their own daily limit. Without a cloud account the app sends the
+  //    project's public key instead and gets a smaller limit that is counted per internet address.
+  const token = (req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "");
+  if (!token) return err(401, "Missing credentials.");
+  let uid: string, limit = DAILY;
+  if (PUBLISHABLE && token === PUBLISHABLE) {
+    const ip = (req.headers.get("x-forwarded-for") ?? "unknown").split(",")[0].trim();
+    uid = "ip:" + ip;
+    limit = ANON_DAILY;
+  } else {
+    const { data: u, error: ue } = await admin.auth.getUser(token);
+    if (ue || !u?.user) return err(401, "Your EV sign-in expired. Sign in again.");
+    uid = "u:" + u.user.id;
+  }
+
+  // 2. limits
+  const now = Date.now();
+  const hits = (recent.get(uid) ?? []).filter((t) => now - t < 60_000);
+  if (hits.length >= PER_MINUTE) return err(429, "Too many messages in a minute. Wait a moment.");
+  hits.push(now);
+  recent.set(uid, hits);
+  const { data: used, error: qe } = await admin.rpc("ev_ai_take", { uid, daily_limit: limit });
+  if (qe) return err(500, "The usage counter is not set up (run schema.sql).");
+  if (used === -1) return err(429, "You used today's free AI messages. They reset at midnight UTC, or use the offline AI.");
+
+  // 3. only a safe, bounded subset of the request is forwarded
+  const raw = await req.text();
+  if (raw.length > MAX_BODY) return err(413, "Request too big.");
+  let b: Record<string, unknown>;
+  try { b = JSON.parse(raw); } catch { return err(400, "Bad JSON."); }
+  if (!Array.isArray(b.messages) || b.messages.length === 0) return err(400, "No messages.");
+  const out: Record<string, unknown> = {
+    model: MODELS.includes(String(b.model)) ? b.model : MODELS[0],
+    messages: b.messages,
+    max_tokens: Math.min(Number(b.max_tokens) || 1024, MAX_TOKENS),
+    stream: false,
+  };
+  for (const k of ["tools", "tool_choice", "temperature", "top_p", "reasoning_effort"]) {
+    if (b[k] !== undefined) out[k] = b[k];
+  }
+
+  // 4. forward with the server-side key
+  let up: Response;
+  try {
+    up = await fetch(GROQ_URL, {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${Deno.env.get("GROQ_API_KEY")}` },
+      body: JSON.stringify(out),
+    });
+  } catch {
+    return err(502, "The AI service could not be reached.");
+  }
+  return new Response(await up.text(), { status: up.status, headers: { "content-type": "application/json" } });
+});

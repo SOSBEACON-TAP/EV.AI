@@ -1,3 +1,14 @@
+EV AI 1.0.73 (build 112)
+
+NEW
+- No API key needed: if you have not set a key, EV uses its free AI. It works for everyone, with a daily limit per person (a bigger limit when you are signed in to your EV account). This needs the AI server in relay/ai_proxy to be deployed once by the developer.
+- Offline AI: choose "Offline on this PC (Ollama, no key)" in Settings > YOUR EV ACCOUNT > AI provider & API key. Step 1 opens the Ollama download page, step 2 downloads the AI model (about 2 GB, once) with a progress count. After that EV answers with no internet and nothing leaves your PC.
+- Automatic backup: when the free AI is busy, its daily limit is used up, or you are offline, EV switches to the offline AI if it is set up.
+- People with their own API key keep using it exactly as before.
+
+CHANGED
+- Privacy page and the Privacy center describe the free AI and the offline AI.
+
 EV AI 1.0.72 (build 111)
 
 CHANGED

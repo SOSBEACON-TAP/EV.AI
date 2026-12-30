@@ -20,7 +20,7 @@ provider simply isn't usable instead of the whole app failing to start.
 import json
 import os
 
-from config import settings, OPENAI_COMPATIBLE
+from config import settings, OPENAI_COMPATIBLE, KEYLESS_PROVIDERS
 from core.router import ToolRouter, ToolError
 from core.modes import Mode, PROMPT_ADDITIONS, MAX_TOKENS
 
@@ -104,6 +104,12 @@ class Brain:
         self._router = router
 
         self._api_key = api_key or settings.AI_API_KEY
+        if not self._api_key and provider is None and self.provider not in KEYLESS_PROVIDERS:
+            # Nobody has set up a key: use EV's free AI (and the offline AI if that is out of reach).
+            self.provider = "ev_free"
+            self.model = model or OPENAI_COMPATIBLE["ev_free"][1]
+        if self.provider in KEYLESS_PROVIDERS and not self._api_key:
+            self._api_key = "keyless"           # nothing secret: these providers need no key
         self._client = None
         self._init_error: str | None = None
 
@@ -139,7 +145,8 @@ class Brain:
                 self._client = Groq(api_key=key)
             elif self.provider in OPENAI_COMPATIBLE:
                 import openai
-                base_url = settings.AI_BASE_URL or OPENAI_COMPATIBLE[self.provider][0] or None
+                base_url = (OPENAI_COMPATIBLE[self.provider][0] if self.provider in KEYLESS_PROVIDERS
+                            else settings.AI_BASE_URL or OPENAI_COMPATIBLE[self.provider][0]) or None
                 if self.provider == "custom" and not base_url:
                     self._init_error = "AI_PROVIDER=custom needs AI_BASE_URL (e.g. http://localhost:11434/v1)."
                 else:
@@ -169,6 +176,14 @@ class Brain:
         provider = os.getenv("AI_FALLBACK_PROVIDER", "").strip().lower()
         key = os.getenv("AI_FALLBACK_KEY", "").strip()
         if not provider or not key or provider == self.provider:
+            # No backup key set: if the offline AI (Ollama) is ready on this PC, it is the backup.
+            if self.provider != "local":
+                try:
+                    from core import local_ai
+                    if local_ai.is_ready():
+                        return "local", "keyless", local_ai.pick_model(os.getenv("AI_LOCAL_MODEL", ""))
+                except Exception:                                  # noqa: BLE001
+                    pass
             return None
         model = os.getenv("AI_FALLBACK_MODEL", "").strip() or self._DEFAULT_MODELS.get(
             provider, (OPENAI_COMPATIBLE.get(provider) or ("", "", "", ""))[1])
@@ -305,7 +320,8 @@ class Brain:
                 msg = str(e).lower()
                 if ("rate limit" in msg or "invalid api key" in msg) and self._switch_key():
                     continue            # try again with the next backup key
-                if ("rate limit" in msg or "(413)" in msg or "too big" in msg) and self._use_fallback_provider():
+                if (("rate limit" in msg or "(413)" in msg or "too big" in msg or self.provider == "ev_free")
+                        and self._use_fallback_provider()):
                     continue            # every key is used up: try the backup provider
                 if self._key_index and self._keys:
                     self._key_index = 0                 # all keys tried: start from the main key next time
@@ -436,7 +452,20 @@ class Brain:
             import groq
             return groq
         import openai
+        if self.provider == "ev_free" and self._client is not None:
+            self._client.api_key = self._free_token()           # the sign-in token changes about every hour
         return openai
+
+    @staticmethod
+    def _free_token() -> str:
+        """Who is asking the free AI server: the signed-in EV cloud user, else the project's public key (smaller limit)."""
+        try:
+            from core import cloud
+            c = cloud.get()
+            tok = c._token() if c.signed_in else None
+            return tok or cloud.SUPABASE_KEY
+        except Exception:                                          # noqa: BLE001
+            return "anonymous"
 
     def _ask_groq(self) -> str:
         # Serves Groq and every OpenAI-style provider (same API shape).
@@ -465,8 +494,13 @@ class Brain:
                     kwargs.pop("reasoning_effort")
                     response = self._client.chat.completions.create(**kwargs)
             except groq.AuthenticationError as e:
+                if self.provider == "ev_free":
+                    raise BrainError("EV's free AI didn't accept the sign-in. Sign in to your EV account again, or "
+                                     "set up the offline AI in Settings.") from e
                 raise BrainError("Invalid API key — check AI_API_KEY in your .env file.") from e
             except groq.APIConnectionError as e:
+                if self.provider == "local":
+                    raise BrainError("The offline AI isn't running. Start Ollama, or pick another AI in Settings.") from e
                 raise BrainError("Could not reach the AI service — check your internet connection.") from e
             except groq.RateLimitError as e:
                 raise BrainError("AI service rate limit reached — try again in a moment.") from e

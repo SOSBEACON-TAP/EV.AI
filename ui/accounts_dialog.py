@@ -29,13 +29,15 @@ from PySide6.QtWidgets import (
     QMessageBox, QPushButton, QScrollArea, QVBoxLayout, QWidget,
 )
 
-from config import settings, APP_ROOT
+from config import settings, APP_ROOT, KEYLESS_PROVIDERS
 from core.env_file import update_env, read_value
 from core import user_prefs
 from ui.wrapcheck import WrapCheckBox
 from ui.theme import dialog_stylesheet
 
 _PROVIDERS = [
+    ("EV free AI (no key needed)", "ev_free", "openai/gpt-oss-120b"),
+    ("Offline on this PC (Ollama, no key)", "local", "llama3.2"),
     ("Anthropic (Claude)", "anthropic", "claude-sonnet-4-6"),
     ("Google Gemini", "gemini", "gemini-3.8-flash"),
     ("Groq", "groq", "openai/gpt-oss-120b"),
@@ -69,6 +71,59 @@ class _TaskWorker(QThread):
         except Exception as e:
             ok, message = False, f"{type(e).__name__}: {e}"
         self.done.emit(ok, message)
+
+
+class _PullWorker(QThread):
+    """Downloads the offline AI model through Ollama without blocking the window."""
+    progress = Signal(int, str)
+    done = Signal(bool, str)
+
+    def __init__(self, model: str, parent=None):
+        super().__init__(parent)
+        self._model = model
+        self._stop = False
+
+    def stop(self) -> None:
+        self._stop = True
+
+    def run(self) -> None:
+        from core import local_ai
+        try:
+            ok, msg = local_ai.pull(self._model, lambda pct, text: self.progress.emit(pct, text), lambda: self._stop)
+        except Exception as e:                                     # noqa: BLE001
+            ok, msg = False, f"{type(e).__name__}: {e}"
+        self.done.emit(ok, msg)
+
+
+def _check_keyless(provider: str) -> tuple[bool, str]:
+    """Tests EV's free AI server or the offline AI on this PC (neither uses a key)."""
+    if provider == "local":
+        from core import local_ai
+        have = local_ai.models()
+        if have is None:
+            return False, ("Ollama isn't running. Install it from ollama.com/download (or start it), then press "
+                           "'Download the offline AI' below.")
+        if not have:
+            return False, "Ollama runs, but no model is downloaded yet. Press 'Download the offline AI'."
+        return True, "The offline AI is ready: " + ", ".join(have[:3])
+    from core.brain import Brain
+    from config import OPENAI_COMPATIBLE
+    try:
+        import openai
+        b = Brain(provider="ev_free", model=OPENAI_COMPATIBLE["ev_free"][1])
+        b._sdk()                                                   # puts the sign-in token on the client
+        b._client.chat.completions.create(model=b.model, messages=[{"role": "user", "content": "Say OK."}], max_tokens=5)
+        return True, "EV's free AI works."
+    except openai.AuthenticationError:
+        return False, "The free AI didn't accept the sign-in. Sign in to your EV account again."
+    except openai.RateLimitError:
+        return False, "Today's free messages are used up. Try again tomorrow, or set up the offline AI."
+    except openai.APIConnectionError:
+        return False, "Couldn't reach the free AI. Check your internet, or set up the offline AI."
+    except openai.NotFoundError:
+        return False, "The free AI server isn't set up yet (the ai-chat function is missing)."
+    except openai.APIStatusError as e:
+        return False, f"The free AI returned an error ({e.status_code})."
 
 
 _KEY_CHECK_URLS = {
@@ -198,6 +253,8 @@ class AccountsDialog(QDialog):
         root.addWidget(_section("AI PROVIDER"))
         self._provider = QComboBox()
         current_provider = (settings.AI_PROVIDER or "anthropic").lower()
+        if not settings.AI_API_KEY and current_provider not in KEYLESS_PROVIDERS:
+            current_provider = "ev_free"                       # no key anywhere: EV uses its free AI
         for label, value, _default_model in _PROVIDERS:
             self._provider.addItem(label, value)
         index = self._provider.findData(current_provider)
@@ -205,9 +262,28 @@ class AccountsDialog(QDialog):
         self._initial_provider = self._provider.currentData()
         root.addWidget(self._provider)
 
-        root.addWidget(QLabel("API key"))
+        self._key_label = QLabel("API key")
+        root.addWidget(self._key_label)
         self._api_key = _secret_field(bool(settings.AI_API_KEY))
         root.addWidget(self._api_key)
+
+        # Offline AI (Ollama) setup: shown when "Offline on this PC" is chosen
+        self._offline_box = QWidget()
+        ob = QVBoxLayout(self._offline_box)
+        ob.setContentsMargins(0, 0, 0, 0)
+        self._offline_status = QLabel("")
+        self._offline_status.setWordWrap(True)
+        ob.addWidget(self._offline_status)
+        self._get_ollama_btn = QPushButton("1. Get Ollama (opens ollama.com)")
+        self._get_ollama_btn.clicked.connect(self._on_get_ollama)
+        ob.addWidget(self._get_ollama_btn)
+        self._pull_btn = QPushButton("2. Download the offline AI")
+        self._pull_btn.clicked.connect(self._on_pull_model)
+        ob.addWidget(self._pull_btn)
+        root.addWidget(self._offline_box)
+        self._free_note = QLabel("")
+        self._free_note.setWordWrap(True)
+        root.addWidget(self._free_note)
 
         fb_note = QLabel("BACKUP AI (optional): if the main AI hits its rate limit or a request is too big for its plan, EV uses this other AI "
                          "for a few minutes, then goes back to the main one.")
@@ -216,7 +292,7 @@ class AccountsDialog(QDialog):
         self._fb_provider = QComboBox()
         self._fb_provider.addItem("No backup AI", "")
         for label, value, _m in _PROVIDERS:
-            if value != "custom":
+            if value != "custom" and value not in KEYLESS_PROVIDERS:
                 self._fb_provider.addItem(label, value)
         self._fb_provider.setCurrentIndex(max(self._fb_provider.findData((os.getenv("AI_FALLBACK_PROVIDER") or "").lower()), 0))
         root.addWidget(self._fb_provider)
@@ -242,7 +318,7 @@ class AccountsDialog(QDialog):
             "Changing provider fills in that provider's default model, and "
             "needs that provider's API key."
         ))
-        self._check_key_btn = QPushButton("Check API key")
+        self._check_key_btn = QPushButton("Check")
         self._check_key_btn.clicked.connect(self._on_check_key)
         root.addWidget(self._check_key_btn)
 
@@ -384,6 +460,17 @@ class AccountsDialog(QDialog):
         return len(_EMAIL_SERVICES) - 1
 
     def _update_base_url_visibility(self) -> None:
+        keyless = self._provider.currentData() in KEYLESS_PROVIDERS
+        self._key_label.setVisible(not keyless)
+        self._api_key.setVisible(not keyless)
+        local = self._provider.currentData() == "local"
+        self._offline_box.setVisible(local)
+        self._free_note.setVisible(self._provider.currentData() == "ev_free")
+        self._free_note.setText("EV's free AI needs no key. It is shared by everyone, with a daily limit per person "
+                                "(sign in to your EV account for the bigger limit). If it is busy or you are offline, "
+                                "EV uses the offline AI when you have set it up.")
+        if local:
+            self._refresh_offline_status()
         show = self._provider.currentData() == "custom"
         self._base_url_label.setVisible(show)
         self._base_url.setVisible(show)
@@ -394,6 +481,53 @@ class AccountsDialog(QDialog):
         for _label, value, default_model in _PROVIDERS:
             if value == provider:
                 self._model.setText(default_model)
+
+    def _refresh_offline_status(self) -> None:
+        from core import local_ai
+        have = local_ai.models()
+        if have is None:
+            text = ("Ollama is " + ("installed but not running (it starts when you press step 2)." if local_ai.exe()
+                                    else "not installed yet. Step 1 opens its download page."))
+        elif have:
+            text = "Ready. Downloaded: " + ", ".join(have[:3]) + ". Everything works with no internet."
+        else:
+            text = f"Ollama is running. Step 2 downloads the AI ({local_ai.size_hint(local_ai.DEFAULT_MODEL)}, once)."
+        self._offline_status.setText(text)
+
+    def _on_get_ollama(self) -> None:
+        from PySide6.QtCore import QUrl
+        from PySide6.QtGui import QDesktopServices
+        from core import local_ai
+        QDesktopServices.openUrl(QUrl(local_ai.DOWNLOAD_PAGE))
+        QMessageBox.information(self, "Get Ollama",
+                                "Install Ollama from the page that just opened (it is free), then come back and press "
+                                "'2. Download the offline AI'.")
+
+    def _on_pull_model(self) -> None:
+        from core import local_ai
+        if getattr(self, "_pull_worker", None) is not None and self._pull_worker.isRunning():
+            return
+        if not local_ai.exe() and not local_ai.running():
+            QMessageBox.warning(self, "Offline AI", "Install Ollama first (step 1).")
+            return
+        self._pull_btn.setEnabled(False)
+        self._pull_worker = _PullWorker(local_ai.DEFAULT_MODEL, self)
+        self._pull_worker.progress.connect(lambda pct, text: self._pull_btn.setText(f"Downloading… {pct}%  {text[:24]}"))
+
+        def _done(ok: bool, msg: str) -> None:
+            self._pull_btn.setEnabled(True)
+            self._pull_btn.setText("2. Download the offline AI")
+            self._refresh_offline_status()
+            (QMessageBox.information if ok else QMessageBox.warning)(self, "Offline AI", msg)
+        self._pull_worker.done.connect(_done)
+        self._pull_worker.start()
+
+    def reject(self):
+        w = getattr(self, "_pull_worker", None)
+        if w is not None and w.isRunning():
+            w.stop()
+            w.wait(3000)
+        super().reject()
 
     def _on_service_changed(self) -> None:
         _label, host, port = _EMAIL_SERVICES[self._service.currentIndex()]
@@ -452,6 +586,9 @@ class AccountsDialog(QDialog):
 
     def _on_check_key(self) -> None:
         provider = self._provider.currentData()
+        if provider in KEYLESS_PROVIDERS:
+            self._run_check(self._check_key_btn, "Check", lambda: _check_keyless(provider))
+            return
         key = self._api_key.text().strip()
         if not key and provider == self._initial_provider:
             key = settings.AI_API_KEY
@@ -515,7 +652,7 @@ class AccountsDialog(QDialog):
         provider = self._provider.currentData()
         provider_changed = provider != self._initial_provider
         new_key = self._api_key.text().strip()
-        if provider_changed and not new_key:
+        if provider_changed and not new_key and provider not in KEYLESS_PROVIDERS:
             QMessageBox.warning(
                 self, "API key needed",
                 "You changed the provider, so enter an API key for the new one "
