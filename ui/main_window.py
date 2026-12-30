@@ -165,6 +165,9 @@ class MainWindow(QMainWindow):
         # calls through the same router instance.
         self._tool_router = ToolRouter() if AI_AVAILABLE else None
         self._brain = Brain(router=self._tool_router) if AI_AVAILABLE else None
+        if int(user_prefs.get("observe_lock_epoch") or 0) < self._OBSERVE_LOCK_EPOCH:    # lock it once more, so the unlock can be tried again
+            user_prefs.set_value("observe_unlocked", False)
+            user_prefs.set_value("observe_lock_epoch", self._OBSERVE_LOCK_EPOCH)
         if self._brain is not None:                        # "read my screen" falls back to the AI's vision when no OCR engine is installed
             try:
                 from tools import screen as _screen_tools
@@ -2876,6 +2879,8 @@ class MainWindow(QMainWindow):
             print(f"[EV AI] overdrive cleanup: {e}")
 
     _UNLOCK_WORD = "snp"
+    _OBSERVE_LOCK_EPOCH = 2
+    _LOCKED_MSG = "Edith (Observation mode) is locked. Contact the developer about it."
 
     @staticmethod
     def _observe_unlocked() -> bool:
@@ -2894,7 +2899,12 @@ class MainWindow(QMainWindow):
             user_prefs.set_value("observe_unlocked", True)
             self.observe_toggle_btn.setText(self._observe_idle_text())
             self.observe_toggle_btn.setToolTip("")
-            self._append_conversation("EV", "Observation mode is unlocked.")
+            self._append_conversation("EV", "Master Control unlocked. Observation mode is open.")
+            try:
+                from ui.master_control_fx import MasterControlFx
+                MasterControlFx(self).start()
+            except Exception as e:                                     # noqa: BLE001
+                print(f"[EV AI] unlock animation: {e}")
         return True
 
     def _observe_locked_notice(self) -> bool:
@@ -2902,8 +2912,10 @@ class MainWindow(QMainWindow):
         if self._observe_unlocked():
             return False
         self.observe_toggle_btn.setChecked(False)
-        self.observe_toggle_btn.setToolTip("Locked")
-        self._append_conversation("EV", "Observation mode is locked.")
+        self.observe_toggle_btn.setToolTip("Locked: contact the developer")
+        self._append_conversation("EV", self._LOCKED_MSG)
+        from PySide6.QtWidgets import QMessageBox
+        QMessageBox.information(self, "Locked", self._LOCKED_MSG)
         return True
 
     def _start_observation(self):

@@ -145,7 +145,8 @@ class ModePicker(QDialog):
             self.accept()
         elif 0 <= i < len(self._modes):
             if self._modes[i][0] in self._locked:
-                QToolTip.showText(e.globalPosition().toPoint(), "Locked", self)
+                from PySide6.QtWidgets import QMessageBox
+                QMessageBox.information(self, "Locked", "This mode is locked. Contact the developer about it.")
             elif self._modes[i][0] == "ultron" and "ultron" not in self._active:
                 self._hover = i
                 self._corrupt_t0 = time.monotonic()         # Ultron: the chip corrupts first
@@ -175,6 +176,8 @@ class ModePicker(QDialog):
         if 0 <= slot < len(self._modes):                       # number keys pick a chip: 1 = the first ... 0 = the tenth
             key = self._modes[slot][0]
             if key in self._locked:
+                from PySide6.QtWidgets import QMessageBox
+                QMessageBox.information(self, "Locked", "This mode is locked. Contact the developer about it.")
                 return
             if key == "ultron" and "ultron" not in self._active:
                 self._hover = slot
