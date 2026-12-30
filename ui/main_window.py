@@ -1040,6 +1040,13 @@ class MainWindow(QMainWindow):
         self.conversation_view.setOpenLinks(False)
         self.conversation_view.anchorClicked.connect(self._on_conversation_link)
         convo_layout.addWidget(self.conversation_view)
+        # Each mode keeps its own chat: switching mode shows that mode's messages (and AI memory) only.
+        self._chats: dict[str, str] = {}
+        self._chat_histories: dict[str, list] = {}
+        self._chat_shown = "ev"
+        self._chat_timer = QTimer(self)
+        self._chat_timer.timeout.connect(self._sync_chat_view)
+        self._chat_timer.start(250)
 
         input_row = QHBoxLayout()
         self.command_input = QLineEdit()
@@ -1662,8 +1669,7 @@ class MainWindow(QMainWindow):
                 self._deliver_reply(f"My AI brain can't start: {self._brain.init_error}")
             else:
                 self._deliver_reply(
-                    "I don't have an AI_API_KEY set yet — add one to your .env file and "
-                    "restart me to turn my AI brain on."
+                    "My AI isn't reachable right now. Check your internet connection and try again."
                 )
             return
 
@@ -1937,7 +1943,8 @@ class MainWindow(QMainWindow):
 
     def _open_mode_picker(self) -> None:
         from ui.mode_picker import ModePicker
-        dlg = ModePicker(self if self.isVisible() else None, self.MODE_LIST, self._active_modes())
+        dlg = ModePicker(self if self.isVisible() else None, self.MODE_LIST, self._active_modes(),
+                         locked=set() if self._observe_unlocked() else {"edith"})
         dlg.setWindowFlag(Qt.WindowStaysOnTopHint, True)       # the overlay is always on top, so the wheel must be too
         dlg.chosen.connect(self._select_mode)
         geo = self.geometry() if self.isVisible() else QApplication.primaryScreen().availableGeometry()
@@ -2326,6 +2333,8 @@ class MainWindow(QMainWindow):
                 self._toggle_char("baymax")
             return
         if key == "edith":                                # her face comes up; clicking the glasses starts the HUD
+            if self._observe_locked_notice():
+                return
             self._toggle_char("edith")
             return
         if key == "sonar":
@@ -2415,6 +2424,7 @@ class MainWindow(QMainWindow):
     def _hack_line(self, text: str, level: str):
         colors = {"ok": "#43D17A", "info": "#E0B0B0", "warn": "#FFB020", "bad": "#FF3B3B"}
         safe = html.escape(text).replace("  ", "&nbsp;&nbsp;")
+        self._sync_chat_view()
         self.conversation_view.append(f'<span style="color:{colors.get(level, "#E0B0B0")}">{safe}</span>')
 
     def _hack_say(self, text: str):
@@ -2872,7 +2882,7 @@ class MainWindow(QMainWindow):
         return bool(user_prefs.get("observe_unlocked"))
 
     def _observe_idle_text(self) -> str:
-        return "👁 EDITH: OFF" if self._observe_unlocked() else "👁 EDITH 🔒"
+        return "👁 EDITH: OFF" if self._observe_unlocked() else "⛓ EDITH 🔒 ⛓"
 
     def _try_unlock_observe(self, text: str) -> bool:
         """Typing the unlock word opens Observation mode (until then it is locked). True when `text` was that word."""
@@ -3543,7 +3553,25 @@ class MainWindow(QMainWindow):
             from PySide6.QtGui import QDesktopServices
             QDesktopServices.openUrl(url)
 
+    def _sync_chat_view(self) -> None:
+        """Show the chat of the mode that is on now. The old mode's chat (and the AI's memory of it) is kept aside."""
+        try:
+            key = self._current_mode_name()
+            shown = getattr(self, "_chat_shown", "ev")
+            if key == shown:
+                return
+            self._chats[shown] = self.conversation_view.toHtml() if self.conversation_view.toPlainText().strip() else ""
+            self.conversation_view.setHtml(self._chats.get(key, ""))
+            self.conversation_view.verticalScrollBar().setValue(self.conversation_view.verticalScrollBar().maximum())
+            if self._brain is not None:
+                self._chat_histories[shown] = self._brain._history
+                self._brain._history = self._chat_histories.setdefault(key, [])
+            self._chat_shown = key
+        except Exception as e:                                         # noqa: BLE001
+            print(f"[EV AI] chat switch: {e}")
+
     def _append_conversation(self, speaker: str, text: str):
+        self._sync_chat_view()
         self.conversation_view.append(f"<b>{speaker}:</b> {self._with_code_blocks(text)}")
 
     def _refresh_metrics(self):

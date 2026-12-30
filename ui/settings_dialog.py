@@ -169,11 +169,7 @@ class SettingsDialog(QDialog):
         header.setStyleSheet("font-size: 15px; font-weight: 600;")
         root.addWidget(header)
 
-        provider = (settings.AI_PROVIDER or "—").title()
-        info = QLabel(
-            f"Platform: {platform.system()} {platform.release()}\n"
-            f"AI provider: {provider}\nModel: {settings.AI_MODEL or '—'}"
-        )
+        info = QLabel(f"Platform: {platform.system()} {platform.release()}\nAI: EV free AI")
         info.setProperty("role", "sub")
         root.addWidget(info)
 

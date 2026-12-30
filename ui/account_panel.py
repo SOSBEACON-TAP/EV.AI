@@ -176,7 +176,6 @@ class EVAccountDialog(QDialog):
         self.col.addWidget(W.make_label("EV started without signing in, so settings and data are shared on this PC. Sign in or "
                                         "create an account to keep them separate and backed up.", "sub"))
         self.col.addWidget(W.make_button("Sign in or create an account", "primary", self._restart_to_sign_in))
-        self._keys_card()
         self.col.addStretch(1)
 
     def _restart_to_sign_in(self) -> None:
@@ -191,21 +190,11 @@ class EVAccountDialog(QDialog):
         self._security_card()
         self._cloud_card()
         self._data_card()
-        self._keys_card()
         row = QHBoxLayout()
         row.addStretch(1)
         row.addWidget(W.make_button("Sign out", "", self._sign_out))
         row.addWidget(W.make_button("Close", "primary", self.accept))
         self.col.addLayout(row)
-
-    def _keys_card(self) -> None:
-        lay = self._card("AI provider & API key",
-                         "Change the AI provider, its model and its API key. Keys stay on this PC and are never uploaded.")
-        lay.addWidget(W.make_button("Open AI provider & API key…", "", self._open_keys))
-
-    def _open_keys(self) -> None:
-        from ui.accounts_dialog import AccountsDialog
-        AccountsDialog(self).exec()
 
     def _header(self) -> None:
         a = self.acct

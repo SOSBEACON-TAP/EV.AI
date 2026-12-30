@@ -1,3 +1,16 @@
+EV AI 1.0.74 (build 114)
+
+NEW
+- Each mode keeps its own chat. What you say in one mode is only shown in that mode, and the AI's memory of the chat is kept per mode too.
+- The Edith chip in the mode wheel is chained shut with a padlock until the unlock word is typed. It cannot be chosen while locked.
+- The free AI server can use a different key for chat, code and screen watching, so one busy kind of request cannot use up the others' limit (redeploy relay/ai_proxy/index.ts to turn this on).
+
+CHANGED
+- EV now uses only its own free AI (and the offline AI as backup). The "AI provider & API key" card is gone, and personal keys in .env are ignored.
+
+FIXED
+- "This request is too big for the AI plan (413)": EV now retries with fewer tools and a shorter chat before giving up. The Ultron code writer starts each request fresh and has room for longer code.
+
 EV AI 1.0.73 (build 113)
 
 NEW

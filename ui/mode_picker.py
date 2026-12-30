@@ -48,7 +48,7 @@ DESCRIPTIONS = {
 class ModePicker(QDialog):
     chosen = Signal(str)
 
-    def __init__(self, parent, modes: list[tuple[str, str]], active: set[str]):
+    def __init__(self, parent, modes: list[tuple[str, str]], active: set[str], locked: set[str] | None = None):
         super().__init__(parent, Qt.Dialog | Qt.FramelessWindowHint)
         self.setAttribute(Qt.WA_TranslucentBackground, True)
         self.setModal(True)
@@ -56,6 +56,7 @@ class ModePicker(QDialog):
         self.resize(560, 560)
         self._modes = modes[:SLOTS]
         self._active = set(active)
+        self._locked = set(locked or ())                  # chips that are chained shut and cannot be chosen
         self._hover = -1
         self._core_hover = False
         self._spin = 0.0
@@ -143,7 +144,9 @@ class ModePicker(QDialog):
             self.chosen.emit("overdrive")
             self.accept()
         elif 0 <= i < len(self._modes):
-            if self._modes[i][0] == "ultron" and "ultron" not in self._active:
+            if self._modes[i][0] in self._locked:
+                QToolTip.showText(e.globalPosition().toPoint(), "Locked", self)
+            elif self._modes[i][0] == "ultron" and "ultron" not in self._active:
                 self._hover = i
                 self._corrupt_t0 = time.monotonic()         # Ultron: the chip corrupts first
             else:
@@ -171,6 +174,8 @@ class ModePicker(QDialog):
             slot = 11
         if 0 <= slot < len(self._modes):                       # number keys pick a chip: 1 = the first ... 0 = the tenth
             key = self._modes[slot][0]
+            if key in self._locked:
+                return
             if key == "ultron" and "ultron" not in self._active:
                 self._hover = slot
                 self._corrupt_t0 = time.monotonic()
@@ -186,6 +191,43 @@ class ModePicker(QDialog):
             self.reject()
         else:
             super().keyPressEvent(e)
+
+    def _draw_chains(self, p: QPainter, i: int) -> None:
+        """Two chains crossed over the chip, closed with a padlock."""
+        c = self._chip_center(i)
+        p.save()
+        p.translate(c)
+        p.setBrush(Qt.NoBrush)
+        for sign in (1, -1):
+            ang = math.degrees(math.atan2(sign * CHIP_H * 0.95, CHIP_W * 1.1))
+            length = math.hypot(CHIP_W * 1.1, CHIP_H * 0.95)
+            n = 8
+            for k in range(n + 1):
+                t = (k / n - 0.5) * length
+                p.save()
+                p.rotate(ang)
+                p.translate(t, 0)
+                if k % 2:
+                    p.rotate(90)
+                    p.setPen(QPen(QColor(120, 126, 138), 3.4))
+                    p.drawEllipse(QRectF(-3.0, -1.6, 6.0, 3.2))
+                    p.setPen(QPen(QColor(214, 220, 230), 1.4))
+                    p.drawEllipse(QRectF(-3.0, -1.6, 6.0, 3.2))
+                else:
+                    p.setPen(QPen(QColor(120, 126, 138), 3.4))
+                    p.drawEllipse(QRectF(-6.0, -3.4, 12.0, 6.8))
+                    p.setPen(QPen(QColor(214, 220, 230), 1.4))
+                    p.drawEllipse(QRectF(-6.0, -3.4, 12.0, 6.8))
+                p.restore()
+        # padlock in the middle
+        p.setPen(QPen(QColor(230, 190, 60), 2.4))
+        p.drawArc(QRectF(-6, -15, 12, 14), 0, 180 * 16)
+        p.setPen(QPen(QColor(90, 60, 0), 1))
+        p.setBrush(QBrush(QColor(236, 192, 52)))
+        p.drawRoundedRect(QRectF(-9, -6, 18, 14), 2.5, 2.5)
+        p.setBrush(QBrush(QColor(60, 40, 0)))
+        p.drawEllipse(QRectF(-1.8, -2, 3.6, 3.6))
+        p.restore()
 
     # -- chip artwork ---------------------------------------------------------------------------
     def _chip_pixmap(self, key: str, lit: bool) -> QPixmap:
@@ -428,6 +470,8 @@ class ModePicker(QDialog):
             p.drawArc(QRectF(c.x() - 246, c.y() - 246, 492, 492), int(-a0 * 16), int(-3.2 * 16))
         for i in range(SLOTS):
             self._draw_chip(p, i)
+            if 0 <= i < len(self._modes) and self._modes[i][0] in self._locked:
+                self._draw_chains(p, i)
         self._draw_core(p, c, ct)
         if ct > 0:                                                  # the whole wheel flickers and tears
             import random

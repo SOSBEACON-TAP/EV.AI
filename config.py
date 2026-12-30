@@ -39,6 +39,15 @@ APP_ROOT = _app_root()
 # Load variables from a local .env file (if present) into the process env.
 load_dotenv(APP_ROOT / ".env")
 
+# EV runs only on its own free AI (plus the offline AI on this PC). Own keys / other providers are
+# not used, even if an old .env still has them, so everybody gets the same behaviour.
+os.environ["AI_PROVIDER"] = "ev_free"
+for _k in ("AI_API_KEY", "AI_API_KEY_2", "AI_API_KEY_3", "AI_MODEL", "AI_VISION_MODEL", "AI_BASE_URL",
+           "AI_FALLBACK_PROVIDER", "AI_FALLBACK_KEY", "AI_FALLBACK_MODEL", "GROQ_API_KEY", "GEMINI_API_KEY",
+           "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "OPENROUTER_API_KEY", "DEEPSEEK_API_KEY",
+           "MISTRAL_API_KEY", "XAI_API_KEY"):
+    os.environ.pop(_k, None)
+
 
 def _get_bool(name: str, default: bool = False) -> bool:
     val = os.getenv(name)

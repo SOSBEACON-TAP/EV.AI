@@ -81,7 +81,10 @@ Deno.serve(async (req) => {
   // 4. forward with a server-side key, switching keys when one is limited
   if (KEYS.length === 0) return err(500, "The free AI is not set up on the server (no GROQ_API_KEY secret).");
   const payload = JSON.stringify(out);
-  const first = turn++ % KEYS.length;
+  // Each kind of request (chat / code / screen) starts on its own key, so one busy kind cannot use up the others' limit.
+  const LANES: Record<string, number> = { chat: 0, code: 1, vision: 2 };
+  const lane = LANES[(req.headers.get("x-ev-lane") ?? "").toLowerCase()];
+  const first = lane !== undefined ? lane % KEYS.length : turn++ % KEYS.length;
   let last: Response | null = null;
   for (let i = 0; i < KEYS.length; i++) {
     const k = (first + i) % KEYS.length;

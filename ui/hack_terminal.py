@@ -707,6 +707,15 @@ class HackCore(QObject):
                 self._brain = False
         return self._brain if (self._brain and getattr(self._brain, "is_configured", False)) else None
 
+    @staticmethod
+    def _fresh_brain(max_tokens: int):
+        """A new AI for one request, so older code/replies never pile up and make the request too big (413)."""
+        from core.brain import Brain
+        b = Brain(router=None)
+        b.lane = "code"
+        b.max_tokens_override = max_tokens
+        return b
+
     def _quiet_job(self, fn, on_done, on_fail):
         job = _Job(fn, self)
         job.failed.connect(lambda e: on_fail(e))
@@ -725,7 +734,7 @@ class HackCore(QObject):
                   "first one line saying what it does overall, then go through it step by step, then list any bugs or security "
                   "risks you notice. Be concise and a little cold in tone. Only explain; do not write new malware or exploits.\n\nCODE:\n"
                   + code[:6000])
-        self._quiet_job(lambda _p: brain.ask(prompt), lambda r: on_done(str(r)), on_fail)
+        self._quiet_job(lambda _p: self._fresh_brain(1500).ask(prompt), lambda r: on_done(str(r)), on_fail)
 
     def write_code(self, request: str, on_done, on_fail):
         """Ultron writes the code that was asked for. on_done(code_text) / on_fail(text)."""
@@ -745,7 +754,7 @@ class HackCore(QObject):
                 t = t.split("\n", 1)[1] if "\n" in t else t
                 t = t.rsplit("```", 1)[0] if t.count("```") else t
             return t.replace("```", "")
-        self._quiet_job(lambda _p: brain.ask(prompt), lambda r: on_done(clean(r)), on_fail)
+        self._quiet_job(lambda _p: self._fresh_brain(2500).ask(prompt), lambda r: on_done(clean(r)), on_fail)
 
     @staticmethod
     def guess_language(code: str) -> str:

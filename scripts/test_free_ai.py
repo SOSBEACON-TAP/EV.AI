@@ -96,6 +96,9 @@ except BrainError as e:
 STATE["models"].append("llama3.2")
 bl = Brain(provider="local", model="llama3.2")
 assert bl.is_configured and bl.ask("hi") == "reply from local"
-# a person who has their own key keeps using it
-os.environ["AI_API_KEY"] = "k"; os.environ["AI_PROVIDER"] = "groq"
+# personal keys are ignored: everybody uses EV's free AI
+from config import settings as _st
+_st.AI_API_KEY = "k"; _st.AI_PROVIDER = "groq"
+_b = Brain()
+assert _b.provider == "ev_free" and _b._keys == ["keyless"], (_b.provider, _b._keys)
 print("free ai OK")

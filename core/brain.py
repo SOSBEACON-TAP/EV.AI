@@ -96,18 +96,17 @@ class Brain:
     def __init__(self, api_key: str | None = None, model: str | None = None,
                  history_limit: int = 10, provider: str | None = None,
                  router: ToolRouter | None = None):
-        self.provider = (provider or settings.AI_PROVIDER or "anthropic").lower()
-        self.model = model or settings.AI_MODEL
+        # EV only uses its own free AI (or the offline AI on this PC). Nobody supplies their own key.
+        self.provider = (provider or "ev_free").lower()
+        self.model = model or (OPENAI_COMPATIBLE["ev_free"][1] if provider is None else settings.AI_MODEL)
         self.history_limit = history_limit
+        self.lane = "chat"                       # which of the free AI server's keys to prefer: chat / code / vision
+        self.max_tokens_override: int | None = None
         self._history: list[dict] = []  # short-term conversation context (plain text only)
         self.mode: Mode = Mode.NORMAL
         self._router = router
 
-        self._api_key = api_key or settings.AI_API_KEY
-        if not self._api_key and provider is None and self.provider not in KEYLESS_PROVIDERS:
-            # Nobody has set up a key: use EV's free AI (and the offline AI if that is out of reach).
-            self.provider = "ev_free"
-            self.model = model or OPENAI_COMPATIBLE["ev_free"][1]
+        self._api_key = api_key or (settings.AI_API_KEY if provider is not None else "")
         if self.provider in KEYLESS_PROVIDERS and not self._api_key:
             self._api_key = "keyless"           # nothing secret: these providers need no key
         self._client = None
@@ -116,7 +115,8 @@ class Brain:
         # Backup keys (same provider): if the main key hits its rate limit, EV switches to the
         # next one automatically. Set AI_API_KEY_2 and AI_API_KEY_3 in .env (or in Settings).
         self._keys: list[str] = []
-        for k in (self._api_key, os.getenv("AI_API_KEY_2", ""), os.getenv("AI_API_KEY_3", "")):
+        for k in ((self._api_key,) if self.provider in KEYLESS_PROVIDERS else
+                  (self._api_key, os.getenv("AI_API_KEY_2", ""), os.getenv("AI_API_KEY_3", ""))):
             k = (k or "").strip()
             if k and k not in self._keys:
                 self._keys.append(k)
@@ -173,23 +173,15 @@ class Brain:
     _DEFAULT_MODELS = {"gemini": "gemini-3.8-flash", "groq": "openai/gpt-oss-120b", "anthropic": "claude-sonnet-4-6"}
 
     def _fallback_settings(self):
-        provider = os.getenv("AI_FALLBACK_PROVIDER", "").strip().lower()
-        key = os.getenv("AI_FALLBACK_KEY", "").strip()
-        if not provider or not key or provider == self.provider:
-            # No backup key set: if the offline AI (Ollama) is ready on this PC, it is the backup.
-            if self.provider != "local":
-                try:
-                    from core import local_ai
-                    if local_ai.is_ready():
-                        return "local", "keyless", local_ai.pick_model(os.getenv("AI_LOCAL_MODEL", ""))
-                except Exception:                                  # noqa: BLE001
-                    pass
-            return None
-        model = os.getenv("AI_FALLBACK_MODEL", "").strip() or self._DEFAULT_MODELS.get(
-            provider, (OPENAI_COMPATIBLE.get(provider) or ("", "", "", ""))[1])
-        if not model:
-            return None
-        return provider, key, model
+        """The only backup is the offline AI (Ollama) when it is ready on this PC; no personal keys."""
+        if self.provider != "local":
+            try:
+                from core import local_ai
+                if local_ai.is_ready():
+                    return "local", "keyless", local_ai.pick_model(os.getenv("AI_LOCAL_MODEL", ""))
+            except Exception:                                  # noqa: BLE001
+                pass
+        return None
 
     def _use_fallback_provider(self) -> bool:
         """Switch to the backup provider for a few minutes. False if none is set or already on it."""
@@ -276,7 +268,12 @@ class Brain:
                 pass
         return SYSTEM_PROMPT + PROMPT_ADDITIONS.get(self.mode, "") + extra
 
+    def _lane_headers(self, lane: str | None = None) -> dict | None:
+        return {"x-ev-lane": lane or self.lane} if self.provider == "ev_free" else None
+
     def _effective_max_tokens(self) -> int:
+        if self.max_tokens_override:
+            return self.max_tokens_override
         return MAX_TOKENS.get(self.mode, 400)
 
     def reset_context(self) -> None:
@@ -479,6 +476,8 @@ class Brain:
             kwargs = dict(model=self.model, messages=messages, max_tokens=self._effective_max_tokens())
             if tools:
                 kwargs["tools"] = tools
+            if self._lane_headers():
+                kwargs["extra_headers"] = self._lane_headers()
             # Reasoning models (gpt-oss) think before answering, which is the main delay.
             # "low" keeps replies quick; Deep Thinking mode keeps more reasoning.
             if "gpt-oss" in (self.model or "").lower() and not getattr(self, "_no_effort", False):
@@ -505,13 +504,19 @@ class Brain:
             except groq.RateLimitError as e:
                 raise BrainError("AI service rate limit reached — try again in a moment.") from e
             except groq.APIStatusError as e:
-                if e.status_code == 413 and getattr(self, "_tool_limit", 99) > 8:
-                    # Request too big for this plan: offer fewer tools and try again.
-                    self._tool_limit = 8
+                if e.status_code == 413 and getattr(self, "_tool_limit", 99) > 3:
+                    # Request too big for this plan: offer fewer tools and try again. The second time
+                    # also drops the older chat, keeping only the system prompt and the newest message.
+                    if getattr(self, "_tool_limit", 99) > 8:
+                        self._tool_limit = 8
+                    else:
+                        self._tool_limit = 3
+                        if all(m.get("role") in ("system", "user", "assistant") for m in messages):
+                            messages = messages[:1] + messages[-1:]
                     tools = self._openai_style_tool_schemas() if self._router else None
                     continue
                 raise BrainError("This request is too big for the AI plan in use (413). "
-                                 "Try a shorter message, or switch AI provider/model in Settings.") from e
+                                 "Try a shorter message and ask again.") from e
 
             message = response.choices[0].message
             tool_calls = getattr(message, "tool_calls", None)
@@ -735,6 +740,7 @@ class Brain:
                         {"type": "image_url", "image_url": {"url": f"data:{mime};base64,{b64}"}},
                     ],
                 }],
+                **({"extra_headers": self._lane_headers("vision")} if self._lane_headers("vision") else {}),
             )
         except groq.AuthenticationError as e:
             raise BrainError("Invalid API key — check AI_API_KEY in your .env file.") from e
