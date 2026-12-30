@@ -1050,6 +1050,11 @@ class MainWindow(QMainWindow):
         self._chat_timer = QTimer(self)
         self._chat_timer.timeout.connect(self._sync_chat_view)
         self._chat_timer.start(250)
+        # Google contacts copy into EV by themselves (soon after start, then every hour it checks whether 6 hours have passed).
+        self._contacts_timer = QTimer(self)
+        self._contacts_timer.timeout.connect(self._sync_contacts_bg)
+        self._contacts_timer.start(3600 * 1000)
+        QTimer.singleShot(25000, self._sync_contacts_bg)
 
         input_row = QHBoxLayout()
         self.command_input = QLineEdit()
@@ -3564,6 +3569,17 @@ class MainWindow(QMainWindow):
         else:
             from PySide6.QtGui import QDesktopServices
             QDesktopServices.openUrl(url)
+
+    def _sync_contacts_bg(self) -> None:
+        import threading
+
+        def work():
+            try:
+                from core import google_account
+                google_account.auto_sync_contacts()
+            except Exception as e:                                     # noqa: BLE001
+                print(f"[EV AI] contact sync: {e}")
+        threading.Thread(target=work, daemon=True).start()
 
     def _sync_chat_view(self) -> None:
         """Show the chat of the mode that is on now. The old mode's chat (and the AI's memory of it) is kept aside."""

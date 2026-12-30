@@ -34,6 +34,7 @@ DEFAULTS = {
     "profile": "Default",        # last applied profile name
     "auto_check_updates": True,  # quietly look for a newer version when EV opens
     "start_in_tray": False,      # launch hidden in the tray (needs minimize_to_tray)
+    "contacts_last_sync": 0.0,   # when Google contacts were last copied in automatically
     "observe_lock_epoch": 0,     # bumped when everyone must unlock Observation mode again
     "observe_unlocked": False,   # Observation mode (Edith) stays locked until the unlock word is typed
     "observe_interval_s": 20,    # how often Observation mode glances at the screen

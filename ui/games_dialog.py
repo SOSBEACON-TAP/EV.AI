@@ -353,13 +353,17 @@ class GamesDialog(QDialog):
         lay.addWidget(self.ttt_info)
         grid = QGridLayout()
         grid.setSpacing(6)
+        grid.setContentsMargins(0, 0, 0, 0)
         self.ttt_cells = []
         for i in range(9):
             b = QPushButton("")
             b.setProperty("cell", True)
             b.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
+            b.setFixedSize(88, 88)                         # every square exactly the same size, whatever is written in it
+            b.setStyleSheet("QPushButton { padding: 0px; margin: 0px; font-size: 38px; font-weight: 700; }")
+            b.setFocusPolicy(Qt.NoFocus)
             b.clicked.connect(lambda _c=False, i=i: self._ttt_click(i))
-            grid.addWidget(b, i // 3, i % 3)
+            grid.addWidget(b, i // 3, i % 3, Qt.AlignCenter)
             self.ttt_cells.append(b)
         holder = QHBoxLayout()
         holder.addStretch(1)

@@ -3,7 +3,10 @@ EV AI 1.0.75 (build 115)
 NEW
 - Typing the unlock word now plays a green "Master Control unlocked" animation: a spinning dial, a flash, then the words.
 
+- Google contacts copy into EV by themselves: right after you sign in with Google, soon after EV starts, and then at most every 6 hours. Names EV already has are left alone.
+
 CHANGED
+- The tic-tac-toe squares are all exactly the same size, so the board stays lined up.
 - Observation mode (Edith) is locked once more for everyone, so the unlock can be tried again.
 - Clicking the locked Edith button or chip says it is locked and to contact the developer.
 

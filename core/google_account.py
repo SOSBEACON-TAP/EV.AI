@@ -406,3 +406,24 @@ def import_contacts() -> dict:
             added += 1
             have.add(c["name"].lower())
     return {"added": added, "skipped": skipped}
+
+
+def auto_sync_contacts(min_hours: float = 6.0, force: bool = False) -> dict | None:
+    """Copies new Google contacts into EV in the background. Does nothing unless Google is connected with the
+    contacts permission, and at most once every `min_hours`. Returns the counts, or None when it did not run."""
+    if not connected() or not has_scope("contacts.readonly"):
+        return None
+    from core import user_prefs
+    try:
+        last = float(user_prefs.get("contacts_last_sync") or 0)
+    except (TypeError, ValueError):
+        last = 0.0
+    if not force and time.time() - last < min_hours * 3600:
+        return None
+    try:
+        r = import_contacts()
+    except Exception as e:                                          # noqa: BLE001
+        print(f"[EV AI] contact sync: {e}")
+        return None
+    user_prefs.set_value("contacts_last_sync", time.time())
+    return r

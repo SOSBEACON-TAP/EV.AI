@@ -627,6 +627,9 @@ class AccountsDialog(QDialog):
             self._g_connect.setEnabled(True)
             self._g_connect.setText("SIGN IN WITH GOOGLE")
             self._g_status.setText(google_account.status())
+            if ok:
+                import threading
+                threading.Thread(target=lambda: google_account.auto_sync_contacts(force=True), daemon=True).start()
             (QMessageBox.information if ok else QMessageBox.warning)(self, "Google", message)
 
         self._worker.done.connect(_finished)
