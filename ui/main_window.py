@@ -1154,8 +1154,10 @@ class MainWindow(QMainWindow):
         layout.addWidget(jr_panel, 1)
 
         # Friday / Tars / Gideon right panel: that character's own tools replace QUICK ACTIONS.
-        ch_panel = glass_panel()
+        ch_panel = glass_panel(accent="red")                # the same frame, margins and spacing as EV ACTIONS
         ch_outer = QVBoxLayout(ch_panel)
+        ch_outer.setSpacing(5)
+        ch_outer.setContentsMargins(12, 8, 12, 8)
         self._char_title = QLabel("TOOLS")
         self._char_title.setObjectName("SectionTitle")
         ch_outer.addWidget(self._char_title)
@@ -2014,7 +2016,7 @@ class MainWindow(QMainWindow):
         self._char_grid.setColumnStretch(1, 1)
         row, col = 0, 0
         for label, action in tools:
-            b = HoverButton(label.upper())
+            b = HoverButton(label)                          # same wording style as EV ACTIONS (not shouted)
             b.setMinimumHeight(30)
             b.setMinimumWidth(0)
             b.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)

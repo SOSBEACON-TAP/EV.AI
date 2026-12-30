@@ -1,3 +1,11 @@
+EV AI 1.0.71 (build 110)
+
+CHANGED
+- The Friday, Tars, Gideon (and Baymax, Overdrive, Edith) tools panel on the right now looks like EV ACTIONS: the same red-edged frame, spacing and mixed-case button names.
+
+NEW
+- To trace settings that change after an update, EV now writes one line per start to data/prefs_history.txt: the version, which copy the settings were read from, and the values of the main switches (Behaviour, theme, voice). No secrets. If a switch changes after an update, send me that file.
+
 EV AI 1.0.70 (build 109)
 
 CHANGED

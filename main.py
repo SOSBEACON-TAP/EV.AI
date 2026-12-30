@@ -136,6 +136,12 @@ def main() -> int:
         pass
 
     try:
+        from core import user_prefs as _up
+        _up.log_start()                          # data/prefs_history.txt: the switches at each start, to trace a reset
+    except Exception:
+        pass
+
+    try:
         from core import autostart
         autostart.refresh()                      # "Start with Windows" must point at this exe, even after the folder moved
     except Exception:

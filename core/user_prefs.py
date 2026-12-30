@@ -258,6 +258,38 @@ def load() -> dict:
     return prefs
 
 
+_WATCHED = ("minimize_to_tray", "start_in_tray", "global_hotkey", "always_on_top", "offline_first", "mode_transitions",
+            "briefing_on_start", "battery_alerts", "usb_alert", "observe_interval_s", "auto_check_updates", "theme",
+            "speak_replies")
+
+
+def log_start() -> None:
+    """One line per start in data/prefs_history.txt: the version, which file the settings came from, and the
+    values of the main switches (never secrets). If settings seem to reset after an update, this shows when."""
+    try:
+        from app_version import BUILD, VERSION
+    except Exception:                                          # noqa: BLE001
+        VERSION, BUILD = "?", "?"
+    src = "none"
+    for name, path in (("main", _path()), ("backup", _backup_path()), ("roam", _roam_path())):
+        try:
+            if path is not None and path.is_file() and path.stat().st_size > 2:
+                src = name
+                break
+        except OSError:
+            pass
+    p = load()
+    line = (time.strftime("%Y-%m-%d %H:%M:%S ") + f"v{VERSION}/{BUILD} from={src} "
+            + " ".join(f"{k}={p[k]}" for k in _WATCHED))
+    f = _path().with_name("prefs_history.txt")
+    try:
+        old = f.read_text(encoding="utf-8").splitlines()[-199:] if f.exists() else []
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text("\n".join(old + [line]) + "\n", encoding="utf-8")
+    except OSError:
+        pass
+
+
 _NOTED = set()
 
 
