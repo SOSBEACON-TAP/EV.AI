@@ -242,8 +242,16 @@ class Cloud:
             return "Choose a longer password (at least 8 characters)."
         if "email" in text and "confirm" in text:
             return "Confirm your email first (check your inbox), then sign in."
-        if code == 429:
-            return "Too many tries. Wait a minute."
+        if "signups not allowed" in text or "user not found" in text or ("not found" in text and code in (400, 404, 422)):
+            return ("There is no cloud account for that Gmail yet, so no email code can be sent. "
+                    "Use a recovery code or Google to reset.")
+        if "not authorized" in text or ("not allowed" in text and "email" in text):
+            return ("The email service of this cloud project only mails its own team until a mail server is set up "
+                    "(Supabase > Authentication > SMTP). Use a recovery code or Google to reset for now.")
+        if code == 429 or "rate limit" in text or "security purposes" in text:
+            return "Too many tries or too many emails. Wait a few minutes and try again."
+        if (code in (500, 502, 503) and "email" in text) or ("sending" in text and "email" in text):
+            return "The cloud couldn't send the email right now (mail server problem). Use a recovery code or Google."
         return f"Server said no ({code}). {text[:80]}".strip()
 
     # ----------------------------------------------------- accounts
@@ -300,10 +308,14 @@ class Cloud:
         """Proves the email is theirs with the emailed code, then sets a new cloud password. Data saved under the
         old password can't be read with the new key, so the caller uploads a fresh snapshot afterwards."""
         email = email.strip().lower()
-        code, d = self._http("POST", SUPABASE_URL + "/auth/v1/verify", self._hdr(),
-                             {"type": "email", "email": email, "token": str(token).strip()})
-        if code != 200 or not d.get("access_token"):
-            return False, "That code didn't work or has expired."
+        code, d = 0, {}
+        for kind in ("email", "magiclink", "signup", "recovery"):      # which kind it is depends on the account and mail template
+            code, d = self._http("POST", SUPABASE_URL + "/auth/v1/verify", self._hdr(),
+                                 {"type": kind, "email": email, "token": str(token).strip()})
+            if code == 200 and isinstance(d, dict) and d.get("access_token"):
+                break
+        if code != 200 or not isinstance(d, dict) or not d.get("access_token"):
+            return False, "That code didn't work or has expired. (It must be the digits from the email, not a link.)"
         c2, d2 = self._http("PUT", SUPABASE_URL + "/auth/v1/user", self._hdr(d["access_token"]), {"password": new_password})
         if c2 != 200:
             return False, self._err(c2, d2 if isinstance(d2, dict) else {})

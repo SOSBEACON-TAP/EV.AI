@@ -1,3 +1,14 @@
+EV AI 1.0.70 (build 109)
+
+CHANGED
+- Settings is shorter: removed PERSONALIZATION, GESTURE CONTROL, QUICK ACTIONS, FOCUS MODE, CLIPBOARD ASSISTANT, APP USAGE INSIGHTS, AD BLOCKER, FILE FINDER, CONNECTED DEVICE, ACCOUNT & SYNC, CHROME and FEEDBACK (their buttons and switches are on the main screen; your saved values keep working).
+- The orbiting dot in the arc reactor moves faster again.
+- Imported HTML games open in their own app window (Chrome or Edge in app mode, no tabs or address bar).
+
+FIXED
+- A saved setting that was stored in a slightly different form by another version (5.0 instead of 5, "true" instead of true) is now converted instead of dropped back to its default. EV also notes the names of any settings it could not read in data/prefs_dropped.txt (names only), so a reset can be traced.
+- Forgot password by email code: clearer messages (no cloud account for that Gmail, mail server limits, too many emails), and the code is accepted for every kind of code Supabase can send.
+
 EV AI 1.0.69 (build 108)
 
 FIXED

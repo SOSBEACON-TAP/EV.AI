@@ -299,10 +299,22 @@ class GamesDialog(QDialog):
         if not path:
             self._say("Import an .html game first.")
             return
+        from pathlib import Path
+        url = Path(path).as_uri()
+        try:                                    # its own app window (no tabs or address bar), like an installed app
+            import subprocess
+            from tools import photo_sorter
+            found = photo_sorter.find_browser()
+            if found:
+                subprocess.Popen([found[1], f"--app={url}", "--window-size=1100,750"], close_fds=True)
+                self._say("Opened as its own app window.")
+                return
+        except Exception:                                          # noqa: BLE001
+            pass
         from PySide6.QtCore import QUrl
         from PySide6.QtGui import QDesktopServices
         QDesktopServices.openUrl(QUrl.fromLocalFile(path))
-        self._say("Opened in your browser.")
+        self._say("Opened in your browser (Chrome or Edge wasn't found for an app window).")
 
     def _remove_html(self) -> None:
         path = self.html_combo.currentData()

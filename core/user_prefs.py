@@ -208,14 +208,73 @@ def _fits(value, default) -> bool:
     return isinstance(value, type(default)) and not isinstance(value, bool)
 
 
+_MISSING = object()
+
+
+def _coerce(value, default):
+    """A saved value in a slightly different form (5.0 for 5, "5" for 5, "true" for True) is converted instead of
+    being thrown away, so a setting never snaps back to its default only because it was saved by another build."""
+    if _fits(value, default):
+        return float(value) if isinstance(default, float) else value
+    try:
+        if isinstance(default, bool):
+            if isinstance(value, str) and value.strip().lower() in ("true", "false", "1", "0", "yes", "no", "on", "off"):
+                return value.strip().lower() in ("true", "1", "yes", "on")
+            if isinstance(value, int) and value in (0, 1):
+                return bool(value)
+        elif isinstance(default, int):
+            if isinstance(value, float) and value == int(value):
+                return int(value)
+            if isinstance(value, str):
+                return int(float(value.strip()))
+        elif isinstance(default, float):
+            if isinstance(value, str):
+                return float(value.strip())
+        elif isinstance(default, str):
+            if isinstance(value, (int, float)) and not isinstance(value, bool):
+                return str(value)
+        elif isinstance(default, dict) and isinstance(value, str):
+            out = json.loads(value)
+            return out if isinstance(out, dict) else _MISSING
+    except (ValueError, TypeError, OverflowError):
+        pass
+    return _MISSING
+
+
 def load() -> dict:
     prefs = dict(DEFAULTS)
     stored = _read_stored()
     if stored:
+        dropped = []
         for key, default in DEFAULTS.items():
-            if key in stored and _fits(stored[key], default):
-                prefs[key] = float(stored[key]) if isinstance(default, float) else stored[key]
+            if key in stored:
+                value = _coerce(stored[key], default)
+                if value is _MISSING:
+                    dropped.append(key)
+                else:
+                    prefs[key] = value
+        if dropped:
+            _note_dropped(dropped)
     return prefs
+
+
+_NOTED = set()
+
+
+def _note_dropped(keys: list) -> None:
+    """Writes the names of saved settings that could not be read to data/prefs_dropped.txt (once per start), so a
+    reported reset can be traced. Values are not written."""
+    new = [k for k in keys if k not in _NOTED]
+    if not new:
+        return
+    _NOTED.update(new)
+    try:
+        f = _path().with_name("prefs_dropped.txt")
+        f.parent.mkdir(parents=True, exist_ok=True)
+        with f.open("a", encoding="utf-8") as fh:
+            fh.write(time.strftime("%Y-%m-%d %H:%M:%S ") + ", ".join(new) + "\n")
+    except OSError:
+        pass
 
 
 def get(key: str):

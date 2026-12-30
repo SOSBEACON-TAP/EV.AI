@@ -159,6 +159,11 @@ class SettingsDialog(QDialog):
         root = QVBoxLayout(body)
         root.setContentsMargins(20, 18, 20, 8)
         root.setSpacing(10)
+        # Sections the user asked to drop from this window (their controls live on the main screen) are still built,
+        # so their saved values keep working, but into a layout nobody sees.
+        self._unseen = QWidget()
+        _unseen_lay = QVBoxLayout(self._unseen)
+        _real_root = root
 
         header = QLabel(f"{settings.APP_NAME} {settings.APP_VERSION} (build {_BUILD})")
         header.setStyleSheet("font-size: 15px; font-weight: 600;")
@@ -284,6 +289,7 @@ class SettingsDialog(QDialog):
 
         root.addWidget(_divider())
 
+        root = _unseen_lay
         # -- Personalization -------------------------------------------------
         root.addWidget(_section_title("PERSONALIZATION"))
         self._look_timer = QTimer(self)
@@ -439,6 +445,7 @@ class SettingsDialog(QDialog):
 
         root.addWidget(_divider())
 
+        root = _real_root
         # -- Error Doctor --------------------------------------------------------
         root.addWidget(_section_title("ERROR DOCTOR"))
         root.addWidget(_note_label("Checks packages, your AI key, internet, webcam and EV's log for known problems "
@@ -449,6 +456,7 @@ class SettingsDialog(QDialog):
 
         root.addWidget(_divider())
 
+        root = _unseen_lay
         # -- App usage insights ---------------------------------------------------
         root.addWidget(_section_title("APP USAGE INSIGHTS"))
         root.addWidget(_note_label("Shows how long you spend in each app (the window in front), top apps, "
@@ -553,6 +561,7 @@ class SettingsDialog(QDialog):
 
         root.addWidget(_divider())
 
+        root = _real_root
         # -- Behaviour -----------------------------------------------------
         root.addWidget(_section_title("BEHAVIOUR"))
         self._transitions_check = WrapCheckBox("Smooth mode transitions (slow colour change, Ultron glitch)")
@@ -631,8 +640,8 @@ class SettingsDialog(QDialog):
 
         root.addWidget(_divider())
 
+        root = _unseen_lay
         # -- Account & sync ---------------------------------------------------
-        _legacy_start = root.count()
         root.addWidget(_section_title("ACCOUNT & SYNC"))
         root.addWidget(_note_label("Sign in with an email and password on any PC and your settings, remembered facts, chat "
                                    "summary and game profiles come back. Everything is encrypted on this PC before upload, so "
@@ -662,18 +671,6 @@ class SettingsDialog(QDialog):
         self._acct_refresh()
         self._ev_account_refresh()
         root.addWidget(_divider())
-        if self._ev_account() is not None:        # the EV account manager already covers backup: hide the old block
-            for _i in range(_legacy_start, root.count()):
-                _it = root.itemAt(_i)
-                if _it is None:
-                    continue
-                if _it.widget() is not None:
-                    _it.widget().setVisible(False)
-                elif _it.layout() is not None:
-                    for _j in range(_it.layout().count()):
-                        _w = _it.layout().itemAt(_j).widget()
-                        if _w is not None:
-                            _w.setVisible(False)
 
         # -- Chrome ---------------------------------------------------------
         root.addWidget(_section_title("CHROME"))
@@ -709,6 +706,7 @@ class SettingsDialog(QDialog):
         root.addWidget(self._fb_btn)
         root.addWidget(_divider())
 
+        root = _real_root
         # -- Face check + password fallback --------------------------------
         root.addWidget(_section_title("STARTUP FACE CHECK"))
         self._face_status = QLabel()
