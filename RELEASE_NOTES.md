@@ -1,6 +1,8 @@
 EV AI 1.0.75 (build 115)
 
 NEW
+- Math Solver (EV ACTIONS > MATH SOLVER, or type "math solver"): type or paste a question, or read it from the screen or a picture. Equations with one unknown (linear, quadratic, higher with whole-number roots) and plain calculations are solved exactly, step by step with the reason for each step, and every answer is checked by putting it back in. Styles: Step-by-step, Learn, Quick, Formula. "Check my answer" finds your mistake, "Other methods", "Practice question", "Explain step", Copy, Save, Export PDF, Read aloud. Geometry, trigonometry, statistics and other topics are worked out by the AI and marked as not checked by the solver.
+- Each mode picks its model: Friday and Tars use the faster one, Gideon thinks harder, the rest use the main one.
 - Typing the unlock word now plays a green "Master Control unlocked" animation: a spinning dial, a flash, then the words.
 
 - Google contacts copy into EV by themselves: right after you sign in with Google, soon after EV starts, and then at most every 6 hours. Names EV already has are left alone.

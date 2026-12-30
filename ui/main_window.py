@@ -1127,6 +1127,7 @@ class MainWindow(QMainWindow):
             ("Search the Web", "search the web for "),
             ("Save Conversation", "__save__"),
             ("Clear Conversation", "__clear__"),
+            ("Math Solver", "__math__"),
         ]
         for label, command in quick_actions:
             btn = HoverButton(label.upper())
@@ -1135,7 +1136,7 @@ class MainWindow(QMainWindow):
             # __clear__ doesn't touch the AI brain, so it's fine to use
             # anytime; anything else goes through handle_user_input and
             # must be blocked while a request is already in flight.
-            if command not in ("__clear__", "__save__", "__phone_msg__", "__spaces__") \
+            if command not in ("__clear__", "__save__", "__phone_msg__", "__spaces__", "__math__") \
                     and not command.startswith("prefill:"):
                 self._busy_disable_widgets.append(btn)
 
@@ -1241,6 +1242,9 @@ class MainWindow(QMainWindow):
             return
         if command == "__spaces__":
             self._open_spaces()
+            return
+        if command == "__math__":
+            self._open_math()
             return
         if command.startswith("prefill:"):        # fill the box so you can finish the sentence
             self.command_input.setText(command[len("prefill:"):])
@@ -1467,6 +1471,19 @@ class MainWindow(QMainWindow):
         self._games_dlg.activateWindow()
         return self._games_dlg
 
+    def _open_math(self, question: str = ""):
+        """The Math Solver window (one window, kept so it stays as you left it)."""
+        from ui.math_dialog import MathDialog
+        if getattr(self, "_math_dlg", None) is None:
+            self._math_dlg = MathDialog(self)
+            self._math_dlg.speak.connect(self._speak)
+        if question:
+            self._math_dlg.set_question(question)
+        self._math_dlg.show()
+        self._math_dlg.raise_()
+        self._math_dlg.activateWindow()
+        return self._math_dlg
+
     def _games_active(self, on: bool) -> None:
         """While a friend game runs, look for moves every 2 s instead of every 8 s."""
         self._friend_timer.setInterval(2000 if on else 8000)
@@ -1597,6 +1614,9 @@ class MainWindow(QMainWindow):
         actions while busy (see _apply_state) as a second line of defense.
         """
         if self._try_unlock_observe(text):
+            return
+        if text.strip().lower() in ("math", "math solver", "open math solver", "open the math solver", "solve math"):
+            self._open_math()
             return
         if self._state != AIState.IDLE:
             return

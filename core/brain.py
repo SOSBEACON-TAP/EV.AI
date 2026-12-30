@@ -268,6 +268,14 @@ class Brain:
                 pass
         return SYSTEM_PROMPT + PROMPT_ADDITIONS.get(self.mode, "") + extra
 
+    # Quick modes (Friday, Tars) use the faster model that does not think first; every other mode keeps the main one.
+    _QUICK_MODEL = "llama-3.3-70b-versatile"
+
+    def _model_for_mode(self) -> str:
+        if self.provider == "ev_free" and self.mode in (Mode.AUTOMATIC, Mode.SERIOUS) and self.model == OPENAI_COMPATIBLE["ev_free"][1]:
+            return self._QUICK_MODEL
+        return self.model
+
     def _lane_headers(self, lane: str | None = None) -> dict | None:
         return {"x-ev-lane": lane or self.lane} if self.provider == "ev_free" else None
 
@@ -473,15 +481,15 @@ class Brain:
         tools = self._openai_style_tool_schemas() if self._router else None
 
         for _ in range(MAX_TOOL_ITERATIONS):
-            kwargs = dict(model=self.model, messages=messages, max_tokens=self._effective_max_tokens())
+            kwargs = dict(model=self._model_for_mode(), messages=messages, max_tokens=self._effective_max_tokens())
             if tools:
                 kwargs["tools"] = tools
             if self._lane_headers():
                 kwargs["extra_headers"] = self._lane_headers()
             # Reasoning models (gpt-oss) think before answering, which is the main delay.
             # "low" keeps replies quick; Deep Thinking mode keeps more reasoning.
-            if "gpt-oss" in (self.model or "").lower() and not getattr(self, "_no_effort", False):
-                kwargs["reasoning_effort"] = "medium" if self.mode == Mode.DEEP_THINKING else "low"
+            if "gpt-oss" in (kwargs["model"] or "").lower() and not getattr(self, "_no_effort", False):
+                kwargs["reasoning_effort"] = "high" if self.mode == Mode.DEEP_THINKING else "low"
 
             try:
                 try:
