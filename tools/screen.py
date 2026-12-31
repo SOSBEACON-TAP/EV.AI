@@ -188,7 +188,7 @@ def read_screen(region: str = "screen") -> dict:
         result["status"] = "screenshot_only"
         result["message"] = (
             "Screenshot saved, but the text could not be read: no OCR engine is installed and the AI's vision could not read it "
-            "(check the AI key, or the vision model, in Settings). Optional: install the Windows English OCR pack "
+            "(check your internet connection and try again). Optional: install the Windows English OCR pack "
             "(Settings > Time & language > Language & region > English > Language options > Optical character recognition)."
         )
     return result

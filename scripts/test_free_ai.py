@@ -105,8 +105,8 @@ print("free ai OK")
 # per-mode models: Friday/Tars use the quick model, Gideon thinks harder, the rest keep the main one
 from core.modes import Mode as _M
 _bm = Brain()
-for _mode, _want in ((_M.NORMAL, "openai/gpt-oss-120b"), (_M.AUTOMATIC, "llama-3.3-70b-versatile"),
-                     (_M.SERIOUS, "llama-3.3-70b-versatile"), (_M.DEEP_THINKING, "openai/gpt-oss-120b"),
+for _mode, _want in ((_M.NORMAL, "openai/gpt-oss-120b"), (_M.AUTOMATIC, "openai/gpt-oss-20b"),
+                     (_M.SERIOUS, "openai/gpt-oss-20b"), (_M.DEEP_THINKING, "openai/gpt-oss-120b"),
                      (_M.ULTRON, "openai/gpt-oss-120b")):
     _bm.set_mode(_mode)
     assert _bm._model_for_mode() == _want, (_mode, _bm._model_for_mode())

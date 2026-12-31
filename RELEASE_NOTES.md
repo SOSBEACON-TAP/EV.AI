@@ -1,3 +1,12 @@
+EV AI 1.0.76 (build 116)
+
+FIXED
+- "Screenshot saved, but the text could not be read": reading the screen and pictures now uses a vision model (Qwen 3.8 27B on Groq), and big screenshots are shrunk so they fit the server.
+- Friday and Tars now use gpt-oss-20b. Groq has moved the Llama models to Enterprise-only, so the earlier Llama choice could fail on free keys.
+
+CHANGED
+- The free AI server can use a 4th key (GROQ_API_KEY_4) for maths and translation, and allows the gpt-oss-20b and Qwen vision models. Redeploy relay/ai_proxy/index.ts to turn this on.
+
 EV AI 1.0.75 (build 115)
 
 NEW

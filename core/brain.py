@@ -269,7 +269,7 @@ class Brain:
         return SYSTEM_PROMPT + PROMPT_ADDITIONS.get(self.mode, "") + extra
 
     # Quick modes (Friday, Tars) use the faster model that does not think first; every other mode keeps the main one.
-    _QUICK_MODEL = "llama-3.3-70b-versatile"
+    _QUICK_MODEL = "openai/gpt-oss-20b"
 
     def _model_for_mode(self) -> str:
         if self.provider == "ev_free" and self.mode in (Mode.AUTOMATIC, Mode.SERIOUS) and self.model == OPENAI_COMPATIBLE["ev_free"][1]:
@@ -731,10 +731,34 @@ class Brain:
             raise self._map_gemini_error(e)
         return getattr(response, "text", None) or ""
 
+    @staticmethod
+    def _shrink_image(data: bytes, mime: str, limit: int = 900_000) -> tuple[bytes, str]:
+        """A screenshot is far too big for the free AI server. Redraw it smaller as a JPEG (text stays readable)."""
+        if len(data) <= limit and mime in ("image/jpeg", "image/webp"):
+            return data, mime
+        try:
+            import io
+            from PIL import Image
+            img = Image.open(io.BytesIO(data)).convert("RGB")
+            side, quality = 1600, 78
+            for _ in range(6):
+                im = img.copy()
+                im.thumbnail((side, side))
+                buf = io.BytesIO()
+                im.save(buf, "JPEG", quality=quality, optimize=True)
+                if buf.tell() <= limit:
+                    return buf.getvalue(), "image/jpeg"
+                side, quality = int(side * 0.8), max(55, quality - 6)
+        except Exception:                                              # noqa: BLE001
+            pass
+        return data, mime
+
     def _observe_groq(self, image_png_bytes: bytes, prompt: str | None = None,
                       max_tokens: int = 120, mime: str = "image/png") -> str:
         groq = self._sdk()
         import base64
+        if self.provider == "ev_free":
+            image_png_bytes, mime = self._shrink_image(image_png_bytes, mime)
 
         b64 = base64.b64encode(image_png_bytes).decode("ascii")
         try:

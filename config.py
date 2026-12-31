@@ -91,7 +91,7 @@ OPENAI_COMPATIBLE = {
     "xai":        ("https://api.x.ai/v1", "grok-4", "grok-4", "XAI_API_KEY"),
     "custom":     ("", "", "", ""),
     # No key needed: EV's own free AI server (Supabase Edge Function, key kept on the server) and Ollama on this PC.
-    "ev_free":    ("https://nsgoicmtsiwzftpdfjmw.supabase.co/functions/v1/ai-chat", "openai/gpt-oss-120b", "openai/gpt-oss-120b", ""),
+    "ev_free":    ("https://nsgoicmtsiwzftpdfjmw.supabase.co/functions/v1/ai-chat", "openai/gpt-oss-120b", "qwen/qwen3.8-27b", ""),
     "local":      ("http://127.0.0.1:11434/v1", "llama3.2", "llama3.2-vision", ""),
 }
 KEYLESS_PROVIDERS = ("ev_free", "local")

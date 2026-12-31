@@ -9,16 +9,16 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 const GROQ_URL = "https://api.groq.com/openai/v1/chat/completions";
-const MODELS = (Deno.env.get("EV_AI_MODELS") ?? "openai/gpt-oss-120b,llama-3.3-70b-versatile")
+const MODELS = (Deno.env.get("EV_AI_MODELS") ?? "openai/gpt-oss-120b,openai/gpt-oss-20b,qwen/qwen3.8-27b,llama-3.3-70b-versatile")
   .split(",").map((s) => s.trim()).filter(Boolean);
 const DAILY = parseInt(Deno.env.get("EV_AI_DAILY_LIMIT") ?? "300");
 const PER_MINUTE = parseInt(Deno.env.get("EV_AI_MINUTE_LIMIT") ?? "12");
 const MAX_TOKENS = parseInt(Deno.env.get("EV_AI_MAX_TOKENS") ?? "2000");
 const ANON_DAILY = parseInt(Deno.env.get("EV_AI_ANON_LIMIT") ?? "40");
 const PUBLISHABLE = Deno.env.get("EV_PUBLISHABLE_KEY") ?? ""; // the project's public key (it is public by design)
-// Up to three Groq keys (GROQ_API_KEY, GROQ_API_KEY_2, GROQ_API_KEY_3). Requests are spread over them, and when one is
+// Up to four Groq keys (GROQ_API_KEY, GROQ_API_KEY_2, _3 and _4). Requests are spread over them, and when one is
 // rate-limited or refused the next one is used at once; a key that was limited rests for a minute.
-const KEYS = ["GROQ_API_KEY", "GROQ_API_KEY_2", "GROQ_API_KEY_3"]
+const KEYS = ["GROQ_API_KEY", "GROQ_API_KEY_2", "GROQ_API_KEY_3", "GROQ_API_KEY_4"]
   .map((n) => (Deno.env.get(n) ?? "").trim()).filter(Boolean);
 const resting = new Map<number, number>();
 let turn = 0;
@@ -81,8 +81,8 @@ Deno.serve(async (req) => {
   // 4. forward with a server-side key, switching keys when one is limited
   if (KEYS.length === 0) return err(500, "The free AI is not set up on the server (no GROQ_API_KEY secret).");
   const payload = JSON.stringify(out);
-  // Each kind of request (chat / code / screen) starts on its own key, so one busy kind cannot use up the others' limit.
-  const LANES: Record<string, number> = { chat: 0, code: 1, vision: 2 };
+  // Each kind of request (chat / code / screen / maths and translation) starts on its own key, so one busy kind cannot use up the others' limit.
+  const LANES: Record<string, number> = { chat: 0, code: 1, vision: 2, math: 3 };
   const lane = LANES[(req.headers.get("x-ev-lane") ?? "").toLowerCase()];
   const first = lane !== undefined ? lane % KEYS.length : turn++ % KEYS.length;
   let last: Response | null = null;
