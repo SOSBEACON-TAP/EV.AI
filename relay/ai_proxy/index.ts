@@ -20,6 +20,11 @@ const PUBLISHABLE = Deno.env.get("EV_PUBLISHABLE_KEY") ?? ""; // the project's p
 // rate-limited or refused the next one is used at once; a key that was limited rests for a minute.
 const KEYS = ["GROQ_API_KEY", "GROQ_API_KEY_2", "GROQ_API_KEY_3", "GROQ_API_KEY_4"]
   .map((n) => (Deno.env.get(n) ?? "").trim()).filter(Boolean);
+// Optional backup: when every Groq key is limited or down, the request goes to Google's Gemini (free tier) instead.
+// Set the secret GEMINI_API_KEY (and optionally EV_AI_GEMINI_MODEL, e.g. a current "gemini-...-flash" model name).
+const GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions";
+const GEMINI_KEY = (Deno.env.get("GEMINI_API_KEY") ?? "").trim();
+const GEMINI_MODEL = (Deno.env.get("EV_AI_GEMINI_MODEL") ?? "gemini-3.8-flash").trim();
 const resting = new Map<number, number>();
 let turn = 0;
 const MAX_BODY = 1_500_000; // bytes (screenshots for Observe mode travel as images)
@@ -105,6 +110,17 @@ Deno.serve(async (req) => {
       continue;
     }
     return new Response(await up.text(), { status: up.status, headers: { "content-type": "application/json" } });
+  }
+  if (GEMINI_KEY) {
+    try {
+      const gp = JSON.stringify({ ...out, model: GEMINI_MODEL });
+      const up = await fetch(GEMINI_URL, {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: `Bearer ${GEMINI_KEY}` },
+        body: gp,
+      });
+      if (up.ok) return new Response(await up.text(), { status: 200, headers: { "content-type": "application/json" } });
+    } catch { /* fall through to the Groq answer below */ }
   }
   if (last) return new Response(await last.text(), { status: last.status, headers: { "content-type": "application/json" } });
   return err(502, "The AI service could not be reached.");

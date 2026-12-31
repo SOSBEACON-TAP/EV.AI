@@ -33,3 +33,11 @@ Sign in to EV, open Settings > YOUR EV ACCOUNT > AI provider & API key, choose *
   `EV_AI_DAILY_LIMIT`. When the limit is hit EV falls back to the offline AI on the person's PC if they set it up.
 - Everything the person types goes through this function to Groq. Mention that in your privacy page.
 - To stop the free AI at any time: `supabase functions delete ai-chat`.
+
+
+## Optional backup: Google Gemini (free tier)
+
+Create a key in Google AI Studio and add it as the Edge Function secret `GEMINI_API_KEY`. When every Groq key is rate-limited
+or down, the server sends the same request to Gemini's OpenAI-compatible endpoint instead. Optionally set `EV_AI_GEMINI_MODEL`
+to the model name you want (default `gemini-3.8-flash`; check Google's model list for the current name). Check Google's free-tier
+terms before relying on it: free-tier content may be used to improve their products.
