@@ -251,6 +251,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   else if (msg.type === "state") { isPaused().then((paused) => sendResponse({ paused })); return true; }
   else if (msg.type === "pause") { setPaused(!!msg.on).then(() => sendResponse({ paused: !!msg.on })); return true; }
   else if (msg.type === "ask") { askEV(msg.question, msg.page).then(sendResponse); return true; }
+  else if (msg.type === "ev_meet") { meetEV(msg.payload).then(sendResponse); return true; }
   else if (msg.type === "check") { activeTab().then(checkPage).then((text) => sendResponse({ text })); return true; }
   else if (msg.type === "reader") { activeTab().then((t) => t && injectFile(t.id, "reader.js")).then(() => sendResponse({})).catch(() => sendResponse({})); return true; }
   else if (msg.type === "openbar") { openBarWith(sender.tab, { question: String(msg.prefill || "").slice(0, 3000) }); }
@@ -349,6 +350,20 @@ async function askEV(question, page) {
       body: JSON.stringify({ question: String(question || "").slice(0, 1000), page: page || {} }), signal: AbortSignal.timeout(120000) });
     if (r.status === 401) { await chrome.storage.local.remove("token"); return { error: "Pairing expired. Pair EV AI again from the toolbar icon." }; }
     return { answer: (await r.json()).answer };
+  } catch (e) { return { error: "Couldn't reach EV AI. Is it running?" }; }
+}
+
+// ---- Meet panel: a caption line to translate, or a maths question (text only, to EV AI on this PC)
+async function meetEV(payload) {
+  const t = await token();
+  if (!t) return { error: "EV AI is not paired with Chrome yet. Click the EV icon in the toolbar and pair it." };
+  const p = payload || {};
+  try {
+    const r = await fetch(BASE + "/meet", { method: "POST", headers: { "Content-Type": "application/json", "X-EV-Token": t },
+      body: JSON.stringify({ kind: String(p.kind || ""), text: String(p.text || "").slice(0, 900), question: String(p.question || "").slice(0, 3000),
+        target: String(p.target || "English"), source: String(p.source || "auto"), mode: String(p.mode || "steps") }), signal: AbortSignal.timeout(120000) });
+    if (r.status === 401) { await chrome.storage.local.remove("token"); return { error: "Pairing expired. Pair EV AI again from the toolbar icon." }; }
+    return await r.json();
   } catch (e) { return { error: "Couldn't reach EV AI. Is it running?" }; }
 }
 

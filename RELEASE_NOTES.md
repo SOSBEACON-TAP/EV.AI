@@ -1,3 +1,14 @@
+EV AI 1.0.77 (build 117)
+
+NEW
+- EV Meet panel for Google Meet (Chrome extension 1.15.0): a floating panel with a live Translator and a Math Solver. The translator reads Meet's own captions (turn on CC in Meet), shows the translation over the meeting, keeps a history with the speaker and language, and can read it aloud in EV's voice. Caption size, position, colour, speed and voice are in the panel. It needs a tick saying you'll tell the others you're using translated captions, and it never starts by itself. It does not record audio. Update and reload the extension and pair it with EV.
+- Maths solver in the panel: step-by-step answers worked out by EV on your PC, checked where possible.
+- You can also type a line into the panel to translate it.
+
+CHANGED
+- Typing the unlock word now opens the mode wheel, which spins over every mode, slows down, stops on Edith, and the chains fall away. The old dial animation is gone.
+- The free AI server can use one extra last-resort AI service (secrets EXTRA_AI_URL, EXTRA_AI_KEY, EXTRA_AI_MODEL). It is tried only when every Groq key and Gemini are limited. Redeploy relay/ai_proxy/index.ts to use it.
+
 EV AI 1.0.76 (build 116)
 
 FIXED

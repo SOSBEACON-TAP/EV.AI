@@ -65,9 +65,42 @@ class ModePicker(QDialog):
         self._ticks = 0
         self._chips: dict[tuple[str, bool], QPixmap] = {}
         self._corrupt_t0: float | None = None        # set when Ultron was chosen: the wheel corrupts, then closes
+        self._unlock_t0: float | None = None         # set by play_unlock(): a light runs round every chip, then the chains fall
+        self._break_t0: float | None = None
         self._timer = QTimer(self)
         self._timer.timeout.connect(self._tick)
         self._timer.start(33)
+
+    _SWEEP_S = 3.0
+    _BREAK_S = 0.9
+
+    def play_unlock(self, key: str = "edith") -> None:
+        """The unlock show: the light races round every mode (slowing down), stops on `key`, and its chains break."""
+        if key not in self._locked or self._unlock_t0 is not None:
+            return
+        self._unlock_key = key
+        self._unlock_t0 = time.monotonic()
+        self._break_t0 = None
+
+    def _advance_unlock(self) -> None:
+        if self._unlock_t0 is None:
+            return
+        n = max(1, len(self._modes))
+        target = next((i for i, m in enumerate(self._modes) if m[0] == self._unlock_key), 0)
+        el = time.monotonic() - self._unlock_t0
+        if el < self._SWEEP_S:
+            t = el / self._SWEEP_S
+            ease = 1 - (1 - t) ** 3                              # fast at first, slowing to a stop
+            total = 2 * n + target                               # two full laps, then on to the target
+            self._hover = int(ease * total) % n
+            self._ring_spin += 6.0 * (1 - t)                     # the ring whirls while it sweeps
+        else:
+            self._hover = target
+            if self._break_t0 is None:
+                self._break_t0 = time.monotonic()
+            if time.monotonic() - self._break_t0 >= self._BREAK_S:
+                self._locked.discard(self._unlock_key)
+                self._unlock_t0 = self._break_t0 = None
 
     def done(self, result: int) -> None:
         self._timer.stop()
@@ -110,6 +143,7 @@ class ModePicker(QDialog):
         if self._ticks % 60 == 0:
             self._charging = self._read_charging()
         self._spin = (self._spin + 0.8) % 360
+        self._advance_unlock()
         if self._charging:
             self._ring_spin = (self._ring_spin + 0.8) % 360
         if self._corrupt_t0 is not None and time.monotonic() - self._corrupt_t0 >= 0.95:
@@ -122,6 +156,8 @@ class ModePicker(QDialog):
 
     # -- input ----------------------------------------------------------------------------------
     def mouseMoveEvent(self, e) -> None:
+        if self._unlock_t0 is not None:
+            return
         if self._corrupt_t0 is not None:
             return
         i = self._slot_at(e.position())
@@ -137,6 +173,8 @@ class ModePicker(QDialog):
                 QToolTip.hideText()
 
     def mousePressEvent(self, e) -> None:
+        if self._unlock_t0 is not None:
+            return
         if self._corrupt_t0 is not None:
             return
         i = self._slot_at(e.position())
@@ -161,6 +199,8 @@ class ModePicker(QDialog):
         return str((i + 1) % 10) if i < 10 else "-"
 
     def keyPressEvent(self, e) -> None:
+        if self._unlock_t0 is not None:
+            return
         if self._corrupt_t0 is not None:
             return
         k = e.key()
@@ -201,6 +241,11 @@ class ModePicker(QDialog):
         p.save()
         p.translate(c)
         p.setBrush(Qt.NoBrush)
+        if self._break_t0 is not None:                                  # the chains snap: they fall and fade
+            k = min(1.0, (time.monotonic() - self._break_t0) / self._BREAK_S)
+            p.setOpacity(max(0.0, 1.0 - k))
+            p.translate(0, 70 * k * k)
+            p.rotate(14 * k)
         for sign in (1, -1):
             ang = math.degrees(math.atan2(sign * CHIP_H * 0.95, CHIP_W * 1.1))
             length = math.hypot(CHIP_W * 1.1, CHIP_H * 0.95)

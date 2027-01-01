@@ -10,7 +10,7 @@ Lets the EV AI Chrome extension talk to EV AI on THIS PC. Nothing leaves the com
   * EV can only send a short allow-list of browser commands (open, search, scroll, click, tabs).
   * A page is only read when YOU ask (the popup button or a voice command), never in the background.
 
-Extension -> EV:  POST /pair  POST /ask  GET /poll (long-poll for commands)  POST /page
+Extension -> EV:  POST /pair  POST /ask  POST /meet  GET /poll (long-poll for commands)  POST /page
 EV -> extension:  commands such as {"action": "scroll", "dir": "down"}
 """
 
@@ -85,7 +85,8 @@ def clean_command(cmd: dict) -> dict | None:
 
 
 class Bridge:
-    def __init__(self, ask_fn=None, reply_fn=None, port: int = PORT, store: Path | None = None, count_fn=None, site_fn=None, image_fn=None):
+    def __init__(self, ask_fn=None, reply_fn=None, port: int = PORT, store: Path | None = None, count_fn=None, site_fn=None, image_fn=None, tool_fn=None):
+        self.tool_fn = tool_fn        # tool_fn(kind, data) -> dict: the Meet panel's translate / math requests (text only)
         self.blocked_sites: list[str] = []      # Karen mode: sites the extension must block
         self.allow_only = False                 # Karen mode: block EVERYTHING except allowed_sites
         self.allowed_sites: list[str] = []
@@ -294,6 +295,14 @@ class Bridge:
                     self._send(200, {"ok": True})
                     threading.Thread(target=bridge._voice_answer, args=(q, page), daemon=True).start()
                     return
+                if self.path == "/meet":                          # the Meet panel: translate a caption line / solve a maths question
+                    kind = str(data.get("kind", ""))
+                    if bridge.tool_fn is None or kind not in ("translate", "math"):
+                        return self._send(400, {"error": "bad request"})
+                    try:
+                        return self._send(200, bridge.tool_fn(kind, data))
+                    except Exception as e:
+                        return self._send(200, {"error": f"Sorry, that failed: {e}"})
                 if self.path == "/image":                         # a picture the user chose: read its text / explain it
                     mode, mime = str(data.get("mode", "read")), str(data.get("mime", ""))
                     try:
@@ -363,8 +372,8 @@ def get() -> Bridge | None:
     return _instance
 
 
-def create(ask_fn=None, reply_fn=None, count_fn=None, site_fn=None, image_fn=None) -> Bridge:
+def create(ask_fn=None, reply_fn=None, count_fn=None, site_fn=None, image_fn=None, tool_fn=None) -> Bridge:
     global _instance
     if _instance is None:
-        _instance = Bridge(ask_fn, reply_fn, count_fn=count_fn, site_fn=site_fn, image_fn=image_fn)
+        _instance = Bridge(ask_fn, reply_fn, count_fn=count_fn, site_fn=site_fn, image_fn=image_fn, tool_fn=tool_fn)
     return _instance

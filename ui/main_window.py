@@ -278,7 +278,7 @@ class MainWindow(QMainWindow):
         if user_prefs.get("chrome_bridge"):
             try:
                 from core import browser_bridge
-                browser_bridge.create(self._bridge_ask, self.bridge_reply.emit, self._bridge_count, self._bridge_site, self._bridge_image).start()
+                browser_bridge.create(self._bridge_ask, self.bridge_reply.emit, self._bridge_count, self._bridge_site, self._bridge_image, self._bridge_tool).start()
             except Exception as e:
                 print(f"[EV AI] Chrome bridge unavailable: {e}")
         self._start_karen()
@@ -565,6 +565,19 @@ class MainWindow(QMainWindow):
         if getattr(self, "_page_brain", None) is None:
             self._page_brain = Brain(router=None)
         return self._page_brain.read_image_text(data, mime, mode)
+
+    def _bridge_tool(self, kind: str, data: dict) -> dict:
+        """The Meet panel in Chrome asked to translate a caption line or solve a maths question (worker thread)."""
+        if not AI_AVAILABLE:
+            return {"error": "The AI isn't available on the computer."}
+        from core import meet_tools
+
+        def ask(prompt: str) -> str:
+            b = Brain(router=None)                      # fresh each time: nothing from the chat goes along, nothing is kept
+            b.lane = "math"
+            b.max_tokens_override = 1500 if kind == "math" else 400
+            return b.ask(prompt)
+        return meet_tools.handle(kind, data, ask)
 
     def _bridge_ask(self, question: str, page: dict) -> str:
         """A question about a web page you chose to share from the Chrome extension (worker thread)."""
@@ -1969,10 +1982,12 @@ class MainWindow(QMainWindow):
         if self.mode_btn.text() != text:
             self.mode_btn.setText(text)
 
-    def _open_mode_picker(self) -> None:
+    def _open_mode_picker(self, unlock_show: bool = False) -> None:
         from ui.mode_picker import ModePicker
         dlg = ModePicker(self if self.isVisible() else None, self.MODE_LIST, self._active_modes(),
-                         locked=set() if self._observe_unlocked() else {"edith"})
+                         locked={"edith"} if (unlock_show or not self._observe_unlocked()) else set())
+        if unlock_show:
+            QTimer.singleShot(250, dlg.play_unlock)
         dlg.setWindowFlag(Qt.WindowStaysOnTopHint, True)       # the overlay is always on top, so the wheel must be too
         dlg.chosen.connect(self._select_mode)
         geo = self.geometry() if self.isVisible() else QApplication.primaryScreen().availableGeometry()
@@ -2925,11 +2940,7 @@ class MainWindow(QMainWindow):
             self.observe_toggle_btn.setText(self._observe_idle_text())
             self.observe_toggle_btn.setToolTip("")
             self._append_conversation("EV", "Master Control unlocked. Observation mode is open.")
-            try:
-                from ui.master_control_fx import MasterControlFx
-                MasterControlFx(self).start()
-            except Exception as e:                                     # noqa: BLE001
-                print(f"[EV AI] unlock animation: {e}")
+            QTimer.singleShot(0, lambda: self._open_mode_picker(unlock_show=True))   # the wheel opens and spins over every mode
         return True
 
     def _observe_locked_notice(self) -> bool:

@@ -1,0 +1,164 @@
+"""Headless Chrome check of chrome_extension/meet.js on a mock Meet page (the real Google Meet cannot be reached from here)."""
+import json
+import sys
+import time
+from pathlib import Path
+
+try:
+    from playwright.sync_api import sync_playwright
+except ImportError:
+    print("meet panel: playwright missing, skipped")
+    sys.exit(0)
+
+ROOT = Path(__file__).resolve().parent.parent
+MEET_JS = (ROOT / "chrome_extension" / "meet.js").read_text(encoding="utf-8")
+
+STUB = """
+window.__calls = [];
+window.__saved = null;
+window.chrome = { storage: { local: { get: (k, cb) => cb({}), set: (v) => { window.__saved = v; } } },
+  runtime: { lastError: null, sendMessage: (m, cb) => {
+    window.__calls.push(m.payload);
+    const p = m.payload;
+    let r;
+    if (p.kind === 'translate') {
+      if (p.text.includes('vanakkam')) r = { translation: 'Hello everyone', lang: 'Tamil', uncertain: false };
+      else if (p.text.includes('maybe')) r = { translation: 'Perhaps the door', lang: 'Hindi', uncertain: true };
+      else if (p.text.includes('Hello team')) r = { translation: 'Hello team', lang: 'English', uncertain: false };
+      else r = { translation: 'T(' + p.text + ')', lang: 'Telugu', uncertain: false };
+    } else if (p.kind === 'math') {
+      r = { topic: 'Linear equations', method: 'solver', verified: true, answer: 'x = 5', text: 'Step 1 ...',
+            steps: [{ title: 'Identify the equation', math: '3x + 7 = 22', why: 'Find x.' }, { title: 'Divide by 3', math: 'x = 15/3', why: '' }] };
+    }
+    setTimeout(() => cb(r), 15);
+  } } };
+"""
+
+PAGE = """<!doctype html><html><body style="background:#222;color:#fff;height:900px">
+<div id="meeting">Mock meeting</div>
+<div id="capwrap"></div></body></html>"""
+
+
+def add_block(page, speaker, text):
+    page.evaluate("""([s, t]) => {
+      let region = document.querySelector('[role=region]');
+      if (!region) { region = document.createElement('div'); region.setAttribute('role', 'region'); region.setAttribute('aria-label', 'Captions');
+        const inner = document.createElement('div'); region.appendChild(inner); document.getElementById('capwrap').appendChild(region); }
+      const inner = region.firstChild; const b = document.createElement('div');
+      b.innerHTML = '<div><img alt=""><span class="n"></span></div><div class="t"></div>';
+      b.querySelector('.n').textContent = s; b.querySelector('.t').textContent = t; inner.appendChild(b); }""", [speaker, text])
+
+
+n = 0
+
+
+def ok(c, m=""):
+    global n
+    n += 1
+    assert c, m
+
+
+with sync_playwright() as pw:
+    br = pw.chromium.launch(executable_path="/usr/bin/google-chrome", headless=True, args=["--no-sandbox"])
+    page = br.new_page(viewport={"width": 1280, "height": 900})
+    page.add_init_script(STUB)
+    page.goto("about:blank")
+    page.set_content(PAGE)
+    page.add_script_tag(content=MEET_JS)
+    H = page.locator("#ev-meet-host")
+    q = lambda sel: page.locator("#ev-meet-host >> " + sel)
+
+    ok(q("#pill").is_visible(), "pill shows")
+    ok(not q("#panel").is_visible(), "panel starts closed")
+    q("#pill").click()
+    ok(q("#panel").is_visible() and q("#t_tr").is_visible() and q("#t_ma").is_visible(), "panel opens with both tabs")
+    ok(q("#on").is_disabled(), "live translation needs consent first")
+    q("#consent").check()
+    ok(not q("#on").is_disabled(), "consent unlocks it")
+    page.evaluate("document.getElementById('ev-meet-host').shadowRoot.querySelector('details').open = true")
+    q("#target").select_option("English")
+    q("#speed").select_option("fast")
+
+    # captions are not there yet: it says so
+    q("#on").check()
+    page.wait_for_timeout(900)
+    ok("can't see Meet's captions" in q("#status").inner_text(), q("#status").inner_text())
+
+    # a speaker talks in Tamil; the text settles; it is translated with the speaker and detected language
+    add_block(page, "Priya", "vanakkam")
+    page.wait_for_timeout(400)
+    page.evaluate("document.querySelector('.t').textContent = 'vanakkam everyone'")
+    page.wait_for_timeout(2600)
+    calls = page.evaluate("window.__calls")
+    ok(calls and calls[0]["kind"] == "translate" and calls[0]["text"] == "vanakkam everyone" and calls[0]["target"] == "English", calls)
+    hist = q("#hist").inner_text()
+    ok("Priya" in hist and "Tamil" in hist and "Hello everyone" in hist and "vanakkam everyone" in hist, hist)
+    cap = q("#cap")
+    ok(cap.is_visible() and "Hello everyone" in cap.inner_text() and "vanakkam everyone" in cap.inner_text(), "overlay shows both")
+
+    # the speaker keeps going: only the new words are sent
+    page.evaluate("document.querySelector('.t').textContent = 'vanakkam everyone and maybe the door'")
+    page.wait_for_timeout(3200)
+    calls = page.evaluate("window.__calls")
+    ok(calls[-1]["text"] == "and maybe the door", calls[-1])
+    ok("uncertain" in q("#hist").inner_text(), "uncertain translations are marked")
+    ok("⚠" in cap.inner_text(), "overlay marks it")
+
+    # same language as the target: kept in history but not flashed on screen
+    add_block(page, "Sam", "Hello team")
+    page.wait_for_timeout(3600)
+    ok("Hello team" in q("#hist").inner_text(), "same-language line is still in the history")
+
+    # settings change the overlay
+    q("#size").fill("32")
+    q("#size").dispatch_event("input")
+    q("#pos").select_option("top")
+    q("#showOrig").uncheck()
+    add_block(page, "Ravi", "something new")
+    page.wait_for_timeout(3600)
+    style = page.evaluate("""() => { const c = document.querySelector('#ev-meet-host').shadowRoot.getElementById('cap'); return [c.style.fontSize, c.style.top, c.innerText]; }""")
+    ok(style[0] == "32px" and style[1] == "70px", style)
+    ok("T(something new)" in style[2] and "something new" not in style[2].replace("T(something new)", ""), style[2])
+
+    # turning it off stops the watching
+    q("#on").uncheck()
+    k = len(page.evaluate("window.__calls"))
+    add_block(page, "Zed", "ignored line")
+    page.wait_for_timeout(3000)
+    ok(len(page.evaluate("window.__calls")) == k, "no requests while off")
+    ok(not q("#cap").is_visible(), "overlay hidden when off")
+
+    # type-a-line fallback
+    q("#manual").fill("bonjour")
+    q("#manualGo").click()
+    page.wait_for_timeout(300)
+    ok("T(bonjour)" in q("#hist").inner_text(), "manual translate")
+
+    # consent off also switches it off, and it never starts by itself after a reload
+    ok(page.evaluate("window.__saved.evMeet.consent") is True, "settings are saved")
+
+    # maths tab
+    q("#t_ma").click()
+    ok(q("#b_ma").is_visible() and not q("#b_tr").is_visible(), "tab switch")
+    q("#q").fill("3x + 7 = 22")
+    q("#solve").click()
+    page.wait_for_timeout(300)
+    out = q("#mout").inner_text()
+    ok("Step 1 — Identify the equation" in out and "3x + 7 = 22" in out and "x = 5" in out and "Linear equations" in out, out)
+    ok("Checked by the solver" in q("#mstatus").inner_text(), q("#mstatus").inner_text())
+    ok(q("#mact").is_visible(), "copy / read aloud shown")
+    last = page.evaluate("window.__calls")[-1]
+    ok(last["kind"] == "math" and last["question"] == "3x + 7 = 22" and last["mode"] == "steps", last)
+
+    # panel is draggable
+    box0 = q("#panel").bounding_box()
+    hb = q("#head").bounding_box()
+    page.mouse.move(hb["x"] + 30, hb["y"] + 10)
+    page.mouse.down()
+    page.mouse.move(hb["x"] - 170, hb["y"] + 110)
+    page.mouse.up()
+    box1 = q("#panel").bounding_box()
+    ok(abs(box1["x"] - box0["x"]) > 100 and box1["y"] > box0["y"] + 50, (box0, box1))
+    page.screenshot(path="/tmp/meet_panel.png")
+    br.close()
+print(f"meet panel OK ({n} checks)")

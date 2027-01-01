@@ -6,7 +6,7 @@ from core.browser_bridge import Bridge, clean_command
 got = []
 counted = []
 sites_seen = []
-b = Bridge(lambda q, page: f"ANS[{q}|{page.get('title')}]", got.append, port=47699, store=Path(tempfile.mkdtemp()) / "t.json", count_fn=lambda s_, n: counted.append((s_, n)) or len(counted), site_fn=lambda h, n: sites_seen.append((h, n)))
+b = Bridge(lambda q, page: f"ANS[{q}|{page.get('title')}]", got.append, port=47699, store=Path(tempfile.mkdtemp()) / "t.json", count_fn=lambda s_, n: counted.append((s_, n)) or len(counted), site_fn=lambda h, n: sites_seen.append((h, n)), tool_fn=lambda k, d: {"kind": k, "echo": d.get("text") or d.get("question")})
 assert b.start()
 B = "http://127.0.0.1:47699"
 
@@ -34,6 +34,9 @@ for _ in range(5): call("/pair", {"code": "999999" if b.code != "999999" else "8
 assert call("/pair", {"code": b.code})[0] == 403
 # ask from popup
 st, d = call("/ask", {"question": "hi", "page": {"title": "T", "text": "x"}}, tok); assert d["answer"] == "ANS[hi|T]", d
+st, d = call("/meet", {"kind": "translate", "text": "hi"}, tok); assert d == {"kind": "translate", "echo": "hi"}, d
+st, d = call("/meet", {"kind": "math", "question": "1+1"}, tok); assert d["echo"] == "1+1", d
+assert call("/meet", {"kind": "delete_everything"}, tok)[0] == 400 and call("/meet", {"kind": "math"})[0] == 401
 st, d = call("/count", {"site": "youtube", "n": 2}, tok); assert d == {"today": 1} and counted == [("youtube", 2)], (d, counted)
 assert call("/count", {"site": "youtube", "n": 999}, tok)[0] == 400
 assert call("/count", {"site": "youtube", "n": 1})[0] == 401

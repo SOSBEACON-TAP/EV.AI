@@ -1,0 +1,345 @@
+// EV Meet panel (Google Meet): live translated captions and a Math Solver, inside the meeting page.
+// Privacy: EV reads only the caption TEXT that Meet already shows on your screen (turn on Meet's captions, CC). No audio is
+// captured or recorded. Lines go to EV AI on THIS computer only (through the extension), and nothing is kept unless you save it.
+(() => {
+  if (window.__evMeet) return;
+  window.__evMeet = true;
+
+  const LANGS = ["English", "Tamil", "Hindi", "Malayalam", "Telugu", "Kannada", "Bengali", "Marathi", "Gujarati", "Punjabi", "Urdu",
+    "French", "Spanish", "German", "Portuguese", "Italian", "Russian", "Arabic", "Japanese", "Korean", "Chinese (Simplified)",
+    "Indonesian", "Turkish"];
+  const SPEED = { fast: { settle: 900, gap: 900 }, normal: { settle: 1500, gap: 1800 }, slow: { settle: 2600, gap: 3200 } };
+  const DEF = { open: false, tab: "tr", on: false, consent: false, target: "English", source: "auto", size: 22, pos: "bottom",
+    color: "#ffffff", speed: "normal", showOrig: true, showTrans: true, speak: false, voice: "", rate: 1, volume: 1, mathMode: "steps" };
+  let S = { ...DEF };
+  const store = {
+    load: () => new Promise((r) => { try { chrome.storage.local.get("evMeet", (v) => r((v && v.evMeet) || {})); } catch (e) { r({}); } }),
+    save: () => { try { chrome.storage.local.set({ evMeet: S }); } catch (e) { /* page without storage */ } },
+  };
+  const call = (payload) => new Promise((resolve) => {
+    try {
+      chrome.runtime.sendMessage({ type: "ev_meet", payload }, (r) => {
+        if (chrome.runtime.lastError || !r) return resolve({ error: "Couldn't reach EV AI. Is it running and paired?" });
+        resolve(r);
+      });
+    } catch (e) { resolve({ error: "Couldn't reach EV AI. Is it running and paired?" }); }
+  });
+
+  // ------------------------------------------------------------------ the panel
+  const host = document.createElement("div");
+  host.id = "ev-meet-host";
+  host.style.cssText = "all:initial;position:fixed;top:0;left:0;width:0;height:0;z-index:2147483647;";
+  const root = host.attachShadow({ mode: "open" });
+  root.innerHTML = `
+  <style>
+    * { box-sizing: border-box; }
+    .pill { position: fixed; right: 0; top: 42%; background: #0d1c30; color: #4da3ff; border: 1px solid #1d4f86; border-right: 0;
+      border-radius: 10px 0 0 10px; padding: 10px 8px; font: 700 12px "Segoe UI", system-ui, sans-serif; letter-spacing: 2px;
+      cursor: pointer; writing-mode: vertical-rl; box-shadow: 0 4px 18px rgba(0,0,0,.45); }
+    .pill:hover { background: #14304f; color: #fff; }
+    .panel { position: fixed; right: 14px; top: 70px; width: 372px; max-height: calc(100vh - 100px); display: none; flex-direction: column;
+      background: rgba(8, 14, 24, .96); color: #dcecff; border: 1px solid #1d4f86; border-radius: 14px; overflow: hidden;
+      font: 13px/1.45 "Segoe UI", system-ui, sans-serif; box-shadow: 0 12px 44px rgba(0,0,0,.6); }
+    .panel.open { display: flex; }
+    .head { display: flex; align-items: center; gap: 8px; padding: 9px 12px; background: #0d1c30; cursor: move; user-select: none; }
+    .head b { letter-spacing: 3px; color: #4da3ff; font-size: 13px; flex: 1; }
+    .x { all: unset; cursor: pointer; color: #8fb8c8; padding: 0 6px; font-size: 16px; }
+    .x:hover { color: #fff; }
+    .tabs { display: flex; border-bottom: 1px solid #16324f; }
+    .tab { all: unset; flex: 1; text-align: center; padding: 8px 4px; cursor: pointer; color: #8fb8c8; font-weight: 600; }
+    .tab.on { color: #fff; border-bottom: 2px solid #4da3ff; background: #0b1a2e; }
+    .body { padding: 12px; overflow: auto; display: none; flex-direction: column; gap: 9px; }
+    .body.on { display: flex; }
+    label { display: flex; align-items: center; gap: 8px; color: #b9d4ea; }
+    label span.n { flex: 1; }
+    select, input[type=text], textarea { background: #0b1626; color: #e6f1ff; border: 1px solid #1d4f86; border-radius: 7px; padding: 6px 8px; font: inherit; }
+    textarea { width: 100%; min-height: 64px; resize: vertical; }
+    input[type=range] { width: 120px; }
+    button.b { all: unset; cursor: pointer; background: #0f2238; color: #cfe3f5; border: 1px solid #1d4f86; border-radius: 7px; padding: 6px 11px; }
+    button.b:hover { background: #163457; border-color: #4da3ff; }
+    button.b.pri { background: #1456a8; color: #fff; font-weight: 700; border-color: #4da3ff; }
+    .note { color: #7fa3bb; font-size: 12px; }
+    .warn { color: #ffb020; }
+    .bad { color: #ff7b7b; }
+    .ok { color: #43d17a; }
+    .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+    .hist { display: flex; flex-direction: column; gap: 7px; max-height: 210px; overflow: auto; border-top: 1px solid #16324f; padding-top: 8px; }
+    .it { border-left: 3px solid #1d4f86; padding-left: 8px; }
+    .it.unc { border-color: #ffb020; }
+    .meta { color: #7fa3bb; font-size: 11px; }
+    .orig { color: #9bb7cc; }
+    .tr { color: #fff; font-weight: 600; }
+    .ans { font-size: 17px; font-weight: 700; color: #43d17a; }
+    .st b { color: #4da3ff; }
+    .mono { font-family: "Cambria Math", Consolas, monospace; font-size: 14px; margin-left: 10px; color: #fff; }
+    .why { color: #8fb8c8; margin-left: 10px; }
+    details summary { cursor: pointer; color: #4da3ff; }
+  </style>
+  <button class="pill" id="pill" title="EV Meet: translate captions, solve maths">EV MEET</button>
+  <div class="panel" id="panel">
+    <div class="head" id="head"><b>EV MEET</b><button class="x" id="min" title="Hide">–</button></div>
+    <div class="tabs"><button class="tab on" id="t_tr">Translator</button><button class="tab" id="t_ma">Math Solver</button></div>
+
+    <div class="body on" id="b_tr">
+      <label><span class="n">Translate into</span><select id="target"></select></label>
+      <label><span class="n">Spoken language</span><select id="source"></select></label>
+      <label><input type="checkbox" id="consent"><span class="n">I'll tell the others in the meeting I'm using translated captions</span></label>
+      <label><span class="n"><b>Live translation</b></span><input type="checkbox" id="on"></label>
+      <div class="note" id="status">Turn on Meet's captions (the CC button), then switch Live translation on.</div>
+      <div class="note">Only the caption text on your screen is sent, to EV on this computer. No audio is captured or recorded.</div>
+      <details><summary>Caption and voice settings</summary>
+        <div class="body on" style="padding:8px 0 0">
+          <label><span class="n">Caption size</span><input type="range" id="size" min="14" max="40"></label>
+          <label><span class="n">Caption position</span><select id="pos"><option value="bottom">Bottom</option><option value="top">Top</option></select></label>
+          <label><span class="n">Text colour</span><input type="color" id="color"></label>
+          <label><span class="n">Translation speed</span><select id="speed"><option value="fast">Fast</option><option value="normal">Normal</option><option value="slow">Careful</option></select></label>
+          <label><span class="n">Show original text</span><input type="checkbox" id="showOrig"></label>
+          <label><span class="n">Show translated text</span><input type="checkbox" id="showTrans"></label>
+          <label><span class="n">EV voice reads the translation</span><input type="checkbox" id="speak"></label>
+          <label><span class="n">Voice</span><select id="voice"></select></label>
+          <label><span class="n">Voice speed</span><input type="range" id="rate" min="0.6" max="1.6" step="0.1"></label>
+          <label><span class="n">Voice volume</span><input type="range" id="volume" min="0" max="1" step="0.1"></label>
+        </div>
+      </details>
+      <div class="row"><input type="text" id="manual" placeholder="Or type / paste a line to translate" style="flex:1;min-width:0"><button class="b" id="manualGo">Translate</button></div>
+      <div class="row"><b>History</b><span class="meta" id="count"></span><span style="flex:1"></span><button class="b" id="copyAll">Copy</button><button class="b" id="clear">Clear</button></div>
+      <div class="hist" id="hist"></div>
+    </div>
+
+    <div class="body" id="b_ma">
+      <textarea id="q" placeholder="Type or paste a maths question, e.g.  3x + 7 = 22"></textarea>
+      <div class="row">
+        <select id="mathMode"><option value="steps">Step-by-step</option><option value="learn">Learn</option><option value="quick">Quick</option><option value="formula">Formula</option></select>
+        <button class="b" id="useSel">Use selected text</button>
+        <span style="flex:1"></span><button class="b pri" id="solve">SOLVE</button>
+      </div>
+      <div class="note" id="mstatus">The answer is worked out by EV on this computer and checked where possible.</div>
+      <div id="mout"></div>
+      <div class="row" id="mact" style="display:none"><button class="b" id="mcopy">Copy</button><button class="b" id="mspeak">Read aloud</button></div>
+    </div>
+  </div>
+  <div id="cap" style="position:fixed;left:50%;transform:translateX(-50%);max-width:72vw;display:none;text-align:center;
+    background:rgba(0,0,0,.74);padding:8px 16px;border-radius:10px;font-family:'Segoe UI',system-ui,sans-serif;pointer-events:none"></div>`;
+  (document.body || document.documentElement).appendChild(host);
+  const $ = (id) => root.getElementById(id);
+
+  // ------------------------------------------------------------------ state <-> controls
+  let voices = [];
+  function fillVoices() {
+    try { voices = speechSynthesis.getVoices(); } catch (e) { voices = []; }
+    const sel = $("voice"); sel.textContent = "";
+    const d = document.createElement("option"); d.value = ""; d.textContent = "Default voice"; sel.appendChild(d);
+    voices.forEach((v) => { const o = document.createElement("option"); o.value = v.name; o.textContent = `${v.name} (${v.lang})`; sel.appendChild(o); });
+    sel.value = S.voice;
+  }
+  function fillLangs() {
+    for (const id of ["target", "source"]) {
+      const sel = $(id); sel.textContent = "";
+      if (id === "source") { const a = document.createElement("option"); a.value = "auto"; a.textContent = "Detect automatically"; sel.appendChild(a); }
+      LANGS.forEach((l) => { const o = document.createElement("option"); o.value = l; o.textContent = l; sel.appendChild(o); });
+    }
+  }
+  function syncControls() {
+    $("target").value = S.target; $("source").value = S.source; $("consent").checked = S.consent; $("on").checked = S.on;
+    $("on").disabled = !S.consent;
+    for (const k of ["size", "color", "rate", "volume", "pos", "speed"]) $(k).value = S[k];
+    for (const k of ["showOrig", "showTrans", "speak"]) $(k).checked = S[k];
+    $("mathMode").value = S.mathMode;
+    $("panel").classList.toggle("open", S.open);
+    for (const t of ["tr", "ma"]) { $("t_" + t).classList.toggle("on", S.tab === t); $("b_" + t).classList.toggle("on", S.tab === t); }
+    const cap = $("cap");
+    cap.style[S.pos === "top" ? "top" : "bottom"] = S.pos === "top" ? "70px" : "120px";
+    cap.style[S.pos === "top" ? "bottom" : "top"] = "auto";
+    cap.style.fontSize = S.size + "px"; cap.style.color = S.color;
+  }
+  function change() { syncControls(); store.save(); }
+  const bind = (id, key, num) => $(id).addEventListener("input", () => {
+    const el = $(id); S[key] = el.type === "checkbox" ? el.checked : (num ? Number(el.value) : el.value);
+    if (key === "on") { S.on ? startWatching() : stopWatching(); }
+    change();
+  });
+  for (const [id, key, num] of [["target", "target"], ["source", "source"], ["consent", "consent"], ["on", "on"], ["size", "size", 1], ["pos", "pos"],
+    ["color", "color"], ["speed", "speed"], ["showOrig", "showOrig"], ["showTrans", "showTrans"], ["speak", "speak"], ["voice", "voice"],
+    ["rate", "rate", 1], ["volume", "volume", 1], ["mathMode", "mathMode"]]) bind(id, key, num);
+  $("consent").addEventListener("input", () => { if (!S.consent && S.on) { S.on = false; stopWatching(); change(); } });
+  $("pill").onclick = () => { S.open = !S.open; change(); };
+  $("min").onclick = () => { S.open = false; change(); };
+  $("t_tr").onclick = () => { S.tab = "tr"; change(); };
+  $("t_ma").onclick = () => { S.tab = "ma"; change(); };
+
+  // drag the panel by its header
+  (() => {
+    const head = $("head"), panel = $("panel"); let dx = 0, dy = 0, drag = false;
+    head.addEventListener("mousedown", (e) => { if (e.target.tagName === "BUTTON") return; drag = true; const r = panel.getBoundingClientRect(); dx = e.clientX - r.left; dy = e.clientY - r.top; e.preventDefault(); });
+    window.addEventListener("mousemove", (e) => { if (!drag) return; panel.style.left = Math.max(0, e.clientX - dx) + "px"; panel.style.top = Math.max(0, e.clientY - dy) + "px"; panel.style.right = "auto"; });
+    window.addEventListener("mouseup", () => { drag = false; });
+  })();
+
+  // ------------------------------------------------------------------ translator
+  const history = [];
+  let inflight = false, lastSend = 0, hideTimer = null;
+  const queue = [];
+  const setStatus = (t, cls) => { const s = $("status"); s.textContent = t; s.className = "note " + (cls || ""); };
+
+  function render() {
+    const h = $("hist"); h.textContent = "";
+    history.slice(-60).reverse().forEach((it) => {
+      const d = document.createElement("div"); d.className = "it" + (it.uncertain ? " unc" : "");
+      const m = document.createElement("div"); m.className = "meta";
+      m.textContent = `${it.time}${it.speaker ? " · " + it.speaker : ""}${it.lang ? " · " + it.lang : ""}${it.uncertain ? " · ⚠ uncertain translation" : ""}`;
+      const o = document.createElement("div"); o.className = "orig"; o.textContent = it.original;
+      const t = document.createElement("div"); t.className = "tr"; t.textContent = it.translation;
+      d.append(m, o, t); h.appendChild(d);
+    });
+    $("count").textContent = history.length ? `(${history.length})` : "";
+  }
+
+  function showCaption(it) {
+    const cap = $("cap"); cap.textContent = "";
+    if (S.showOrig) { const o = document.createElement("div"); o.textContent = (it.speaker ? it.speaker + ": " : "") + it.original; o.style.cssText = "opacity:.7;font-size:.72em;margin-bottom:3px"; cap.appendChild(o); }
+    if (S.showTrans) { const t = document.createElement("div"); t.textContent = it.translation + (it.uncertain ? "  ⚠" : ""); t.style.fontWeight = "600"; cap.appendChild(t); }
+    cap.style.display = cap.childNodes.length ? "block" : "none";
+    clearTimeout(hideTimer); hideTimer = setTimeout(() => { cap.style.display = "none"; }, 9000);
+  }
+
+  function speakText(text, lang) {
+    try {
+      const u = new SpeechSynthesisUtterance(text);
+      const v = voices.find((x) => x.name === S.voice); if (v) { u.voice = v; u.lang = v.lang; }
+      u.rate = S.rate; u.volume = S.volume; speechSynthesis.speak(u);
+    } catch (e) { /* no speech on this page */ }
+  }
+
+  async function translateLine(speaker, text, manual) {
+    const r = await call({ kind: "translate", text, target: S.target, source: S.source });
+    if (r.error) { setStatus(r.error, "bad"); return null; }
+    const sameLang = r.lang && r.lang.toLowerCase().startsWith(S.target.toLowerCase().split(" ")[0]);
+    const it = { time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }), speaker, original: text,
+      translation: r.translation, lang: r.lang || "", uncertain: !!r.uncertain };
+    history.push(it); if (history.length > 200) history.shift();
+    render();
+    if (!sameLang || manual) { showCaption(it); if (S.speak) speakText(it.translation, S.target); }
+    setStatus(S.on ? "Translating live…" : "Done.", "ok");
+    return it;
+  }
+
+  async function pump() {
+    if (inflight || !queue.length) return;
+    const wait = Math.max(0, lastSend + SPEED[S.speed].gap - Date.now());
+    inflight = true;
+    if (wait) await new Promise((r) => setTimeout(r, wait));
+    // merge everything that piled up from the same speaker into one request
+    const first = queue.shift(); let text = first.text;
+    while (queue.length && queue[0].speaker === first.speaker && (text + queue[0].text).length < 700) text += " " + queue.shift().text;
+    lastSend = Date.now();
+    try { await translateLine(first.speaker, text, false); } finally { inflight = false; }
+    if (queue.length) pump();
+  }
+
+  // Meet's own caption area: find the region, and for each caption block read who is speaking and what was said.
+  function findRegion() {
+    return document.querySelector('[role="region"][aria-label*="aption" i]') || document.querySelector('[aria-label*="aptions" i][role="region"], [jsname][aria-label*="aption" i]');
+  }
+  function leaves(el) {
+    const out = [];
+    const walk = (n) => {
+      if (n.nodeType === 3) { const t = n.textContent.replace(/\s+/g, " ").trim(); if (t) out.push(t); return; }
+      if (n.nodeType !== 1 || /^(STYLE|SCRIPT|BUTTON|SVG|IMG)$/i.test(n.tagName)) return;
+      for (const c of n.childNodes) walk(c);
+    };
+    walk(el); return out;
+  }
+  function readBlocks(region) {
+    // Each caption block has the speaker's picture, their name and the words. Find the block by climbing up from each picture until
+    // the element holds both a name and some text. Without pictures, fall back to the repeated children of the region.
+    const els = [];
+    for (const img of region.querySelectorAll("img")) {
+      let el = img.parentElement;
+      while (el && el !== region && leaves(el).length < 2) el = el.parentElement;
+      if (el && el !== region && !els.includes(el)) els.push(el);
+    }
+    if (!els.length) {
+      let container = region;
+      while (container.children.length === 1 && container.children[0].children.length) container = container.children[0];
+      els.push(...container.children);
+    }
+    const blocks = [];
+    for (const b of els) {
+      const l = leaves(b);
+      if (!l.length) continue;
+      let speaker = "", text;
+      if (l.length >= 2 && l[0].length <= 40) { speaker = l[0]; text = l.slice(1).join(" "); } else text = l.join(" ");
+      if (text.trim().length) blocks.push({ el: b, speaker, text: text.trim() });
+    }
+    return blocks;
+  }
+
+  const seen = new WeakMap();
+  let timer = null;
+  function scan() {
+    const region = findRegion();
+    if (!region) { setStatus("I can't see Meet's captions. Turn them on with the CC button at the bottom of the meeting.", "warn"); return; }
+    const now = Date.now();
+    for (const b of readBlocks(region)) {
+      let st = seen.get(b.el);
+      if (!st) { st = { text: "", changed: now, sent: "" }; seen.set(b.el, st); }
+      if (st.text !== b.text) { st.text = b.text; st.changed = now; continue; }
+      if (now - st.changed >= SPEED[S.speed].settle && st.sent !== st.text) {
+        const fresh = st.text.startsWith(st.sent) ? st.text.slice(st.sent.length).trim() : st.text;
+        st.sent = st.text;
+        if (fresh.length >= 2) { queue.push({ speaker: b.speaker, text: fresh }); }
+      }
+    }
+    setStatus("Translating live…", "ok");
+    pump();
+  }
+  function startWatching() { stopWatching(); if (!S.consent) return; setStatus("Looking for Meet's captions…"); timer = setInterval(scan, 600); scan(); }
+  function stopWatching() { if (timer) clearInterval(timer); timer = null; queue.length = 0; try { speechSynthesis.cancel(); } catch (e) { /* none */ } $("cap").style.display = "none"; setStatus("Live translation is off."); }
+
+  $("manualGo").onclick = async () => { const v = $("manual").value.trim(); if (!v) return; setStatus("Translating…"); await translateLine("", v, true); $("manual").value = ""; };
+  $("manual").addEventListener("keydown", (e) => { if (e.key === "Enter") $("manualGo").click(); });
+  $("clear").onclick = () => { history.length = 0; render(); };
+  $("copyAll").onclick = () => {
+    const t = history.map((i) => `[${i.time}]${i.speaker ? " " + i.speaker : ""} (${i.lang || "?"})\n${i.original}\n→ ${i.translation}${i.uncertain ? "  (uncertain)" : ""}`).join("\n\n");
+    navigator.clipboard && navigator.clipboard.writeText(t).then(() => setStatus("History copied.", "ok"), () => setStatus("Couldn't copy.", "bad"));
+  };
+
+  // ------------------------------------------------------------------ maths
+  let lastMath = null;
+  $("useSel").onclick = () => { const t = String(getSelection()).trim(); if (t) $("q").value = t; else $("mstatus").textContent = "Select the question on the page first (drag over it), then press this."; };
+  $("solve").onclick = async () => {
+    const q = $("q").value.trim(); if (!q) { $("mstatus").textContent = "Type a question first."; return; }
+    $("mstatus").textContent = "Working it out…"; $("solve").disabled = true;
+    const r = await call({ kind: "math", question: q, mode: S.mathMode });
+    $("solve").disabled = false;
+    const out = $("mout"); out.textContent = "";
+    if (r.error) { $("mstatus").textContent = r.error; $("mact").style.display = "none"; return; }
+    lastMath = r;
+    $("mstatus").textContent = r.method === "solver" ? (r.verified ? "Checked by the solver ✓" : "Solved.") : "Worked out by the AI, not checked by the solver. Double-check the arithmetic.";
+    $("mstatus").className = "note " + (r.method === "solver" && r.verified ? "ok" : (r.method === "ai" ? "warn" : ""));
+    const head = document.createElement("div"); head.className = "meta"; head.textContent = r.topic || ""; out.appendChild(head);
+    (r.steps || []).forEach((s, i) => {
+      const d = document.createElement("div"); d.className = "st";
+      const t = document.createElement("div"); const b = document.createElement("b"); b.textContent = `Step ${i + 1} — ${s.title}`; t.appendChild(b);
+      const m = document.createElement("div"); m.className = "mono"; m.textContent = s.math;
+      d.append(t, m);
+      if (s.why && S.mathMode !== "quick") { const w = document.createElement("div"); w.className = "why"; w.textContent = s.why; d.appendChild(w); }
+      out.appendChild(d);
+    });
+    const fa = document.createElement("div"); fa.style.marginTop = "8px"; fa.innerHTML = "<b>Final answer</b>";
+    const an = document.createElement("div"); an.className = "ans"; an.textContent = r.answer; out.append(fa, an);
+    $("mact").style.display = "flex";
+  };
+  $("mcopy").onclick = () => { if (lastMath) navigator.clipboard && navigator.clipboard.writeText(lastMath.text).then(() => { $("mstatus").textContent = "Copied."; }, () => { $("mstatus").textContent = "Couldn't copy."; }); };
+  $("mspeak").onclick = () => { if (lastMath) speakText("The answer is " + lastMath.answer, S.target); };
+
+  // ------------------------------------------------------------------ start
+  fillLangs(); fillVoices();
+  try { speechSynthesis.onvoiceschanged = fillVoices; } catch (e) { /* no speech */ }
+  store.load().then((v) => {
+    S = { ...DEF, ...v, on: false };          // live translation never starts by itself: you switch it on each meeting
+    syncControls(); render();
+  });
+  syncControls();
+  window.__evMeetApi = { scan, readBlocks, findRegion, get state() { return S; }, history, translateLine };
+})();
