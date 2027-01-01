@@ -39,4 +39,15 @@ m = T.handle("math", {"question": "area of a circle with radius 7"}, fake)
 assert m["method"] == "ai" and m["verified"] is False and m["answer"] == "153.86", m
 assert "error" in T.handle("math", {"question": ""}, fake)
 assert "error" in T.handle("nope", {}, fake)
+# an empty "..." reply is an error, and a reply that is not JSON is never cached
+calls = []
+def flaky(prompt):
+    calls.append(1)
+    return "..." if len(calls) == 1 else "plain words"
+T._cache.clear()
+assert "error" in T.translate("unique line one", "English", flaky)
+r1 = T.translate("unique line one", "English", flaky)
+assert r1["translation"] == "plain words" and r1["uncertain"] is True
+T.translate("unique line one", "English", flaky)
+assert len(calls) == 3, "non-JSON answers must not be cached"
 print("meet tools OK")

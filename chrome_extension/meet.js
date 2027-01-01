@@ -177,7 +177,7 @@
 
   // ------------------------------------------------------------------ translator
   const history = [];
-  let inflight = false, lastSend = 0, hideTimer = null;
+  let inflight = false, lastSend = 0, hideTimer = null, gen = 0, errorUntil = 0;
   const queue = [];
   const setStatus = (t, cls) => { const s = $("status"); s.textContent = t; s.className = "note " + (cls || ""); };
 
@@ -211,28 +211,33 @@
   }
 
   async function translateLine(speaker, text, manual) {
+    const myGen = gen;
     const r = await call({ kind: "translate", text, target: S.target, source: S.source });
-    if (r.error) { setStatus(r.error, "bad"); return null; }
+    if (!manual && myGen !== gen) return null;          // it was switched off while this was being translated: drop it
+    if (r.error) { setStatus(r.error, "bad"); errorUntil = Date.now() + 8000; return null; }
     const sameLang = r.lang && r.lang.toLowerCase().startsWith(S.target.toLowerCase().split(" ")[0]);
     const it = { time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }), speaker, original: text,
       translation: r.translation, lang: r.lang || "", uncertain: !!r.uncertain };
     history.push(it); if (history.length > 200) history.shift();
     render();
     if (!sameLang || manual) { showCaption(it); if (S.speak) speakText(it.translation, S.target); }
-    setStatus(S.on ? "Translating live…" : "Done.", "ok");
+    if (Date.now() >= errorUntil) setStatus(S.on ? "Translating live…" : "Done.", "ok");
     return it;
   }
 
   async function pump() {
     if (inflight || !queue.length) return;
-    const wait = Math.max(0, lastSend + SPEED[S.speed].gap - Date.now());
     inflight = true;
-    if (wait) await new Promise((r) => setTimeout(r, wait));
-    // merge everything that piled up from the same speaker into one request
-    const first = queue.shift(); let text = first.text;
-    while (queue.length && queue[0].speaker === first.speaker && (text + queue[0].text).length < 700) text += " " + queue.shift().text;
-    lastSend = Date.now();
-    try { await translateLine(first.speaker, text, false); } finally { inflight = false; }
+    try {
+      const wait = Math.max(0, lastSend + SPEED[S.speed].gap - Date.now());
+      if (wait) await new Promise((r) => setTimeout(r, wait));
+      if (!queue.length) return;                         // switched off while waiting
+      // merge everything that piled up from the same speaker into one request
+      const first = queue.shift(); let text = first.text;
+      while (queue.length && queue[0].speaker === first.speaker && (text + queue[0].text).length < 700) text += " " + queue.shift().text;
+      lastSend = Date.now();
+      await translateLine(first.speaker, text, false);
+    } finally { inflight = false; }
     if (queue.length) pump();
   }
 
@@ -285,16 +290,21 @@
       if (!st) { st = { text: "", changed: now, sent: "" }; seen.set(b.el, st); }
       if (st.text !== b.text) { st.text = b.text; st.changed = now; continue; }
       if (now - st.changed >= SPEED[S.speed].settle && st.sent !== st.text) {
-        const fresh = st.text.startsWith(st.sent) ? st.text.slice(st.sent.length).trim() : st.text;
+        let fresh;
+        if (st.text.startsWith(st.sent)) fresh = st.text.slice(st.sent.length).trim();
+        else {                                           // Meet corrected earlier words: send only what comes after the part that still matches
+          let i = 0; while (i < st.sent.length && i < st.text.length && st.sent[i] === st.text[i]) i++;
+          fresh = i >= st.sent.length * 0.5 ? st.text.slice(i).trim() : st.text;
+        }
         st.sent = st.text;
         if (fresh.length >= 2) { queue.push({ speaker: b.speaker, text: fresh }); }
       }
     }
-    setStatus("Translating live…", "ok");
+    if (Date.now() >= errorUntil) setStatus("Translating live…", "ok");
     pump();
   }
   function startWatching() { stopWatching(); if (!S.consent) return; setStatus("Looking for Meet's captions…"); timer = setInterval(scan, 600); scan(); }
-  function stopWatching() { if (timer) clearInterval(timer); timer = null; queue.length = 0; try { speechSynthesis.cancel(); } catch (e) { /* none */ } $("cap").style.display = "none"; setStatus("Live translation is off."); }
+  function stopWatching() { gen++; if (timer) clearInterval(timer); timer = null; queue.length = 0; try { speechSynthesis.cancel(); } catch (e) { /* none */ } $("cap").style.display = "none"; setStatus("Live translation is off."); }
 
   $("manualGo").onclick = async () => { const v = $("manual").value.trim(); if (!v) return; setStatus("Translating…"); await translateLine("", v, true); $("manual").value = ""; };
   $("manual").addEventListener("keydown", (e) => { if (e.key === "Enter") $("manualGo").click(); });
@@ -337,7 +347,7 @@
   fillLangs(); fillVoices();
   try { speechSynthesis.onvoiceschanged = fillVoices; } catch (e) { /* no speech */ }
   store.load().then((v) => {
-    S = { ...DEF, ...v, on: false };          // live translation never starts by itself: you switch it on each meeting
+    S = { ...DEF, ...v, on: false, consent: false };          // live translation never starts by itself: you switch it on each meeting
     syncControls(); render();
   });
   syncControls();

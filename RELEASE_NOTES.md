@@ -1,3 +1,13 @@
+EV AI 1.0.78 (build 118)
+
+FIXED
+- Math Solver "Other methods": completing the square showed the wrong sign (for example x^2-4x+3=0 showed +1 instead of -1).
+- Meet panel: switching live translation off while a line was waiting could leave it dead until the page was reloaded. Late results no longer appear after you switch it off. Error messages stay on screen long enough to read. Captions Meet corrects are no longer translated twice. The "I'll tell the others" tick is asked again on every meeting.
+- Meet panel translation: an empty answer from the AI is now an error instead of showing "...", and failed answers are not remembered. The translation length limit is higher.
+- Settings could occasionally fail to save when the Google contacts sync and the window saved at the same moment.
+- Big screenshots that were still too large after shrinking are now shrunk harder instead of failing.
+- Free AI server: a request that is too big or broken no longer uses up anyone's daily messages, and a bad server key is no longer reported as a sign-in problem. Redeploy relay/ai_proxy/index.ts to get this.
+
 EV AI 1.0.77 (build 117)
 
 NEW

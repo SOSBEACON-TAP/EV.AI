@@ -575,7 +575,7 @@ class MainWindow(QMainWindow):
         def ask(prompt: str) -> str:
             b = Brain(router=None)                      # fresh each time: nothing from the chat goes along, nothing is kept
             b.lane = "math"
-            b.max_tokens_override = 1500 if kind == "math" else 400
+            b.max_tokens_override = 1500 if kind == "math" else 900
             return b.ask(prompt)
         return meet_tools.handle(kind, data, ask)
 

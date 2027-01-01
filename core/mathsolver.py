@@ -624,8 +624,9 @@ def alternatives(sol: Solution) -> list[str]:
                        f"so each bracket can be 0.")
         h = -b / (2 * a)
         k = c - b * b / (4 * a)
-        out.append(f"Completing the square: {fnum(a)}({var} {'-' if h >= 0 else '+'} {fnum(abs(h))})² "
-                   f"{'-' if k >= 0 else '+'} {fnum(abs(k))} = 0, then take square roots.")
+        sq = f"({var})" if abs(h) < 1e-12 else f"({var} {'-' if h >= 0 else '+'} {fnum(abs(h))})"
+        tail = "" if abs(k) < 1e-12 else f" {'+' if k >= 0 else '-'} {fnum(abs(k))}"
+        out.append(f"Completing the square: {'' if a == 1 else fnum(a)}{sq}²{tail} = 0, then take square roots.")
         out.append("Graph: the solutions are where the curve y = " + fpoly(diff, var).replace(var, "x") + " crosses the x-axis.")
     elif pdeg(diff) == 1:
         out.append("Trial and check: guess a value, put it in both sides, and adjust until they match.")

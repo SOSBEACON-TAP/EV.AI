@@ -749,6 +749,11 @@ class Brain:
                 if buf.tell() <= limit:
                     return buf.getvalue(), "image/jpeg"
                 side, quality = int(side * 0.8), max(55, quality - 6)
+            im = img.copy()                                            # still too big: one hard last try
+            im.thumbnail((800, 800))
+            buf = io.BytesIO()
+            im.save(buf, "JPEG", quality=50, optimize=True)
+            return buf.getvalue(), "image/jpeg"
         except Exception:                                              # noqa: BLE001
             pass
         return data, mime

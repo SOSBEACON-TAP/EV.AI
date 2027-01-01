@@ -132,4 +132,9 @@ ok(M.identify_topic("sin 30 + cos 60") == "Trigonometry", "topic")
 ok(M.identify_topic("find the mean of 4, 6, 8") == "Statistics", "topic")
 ok(M.identify_topic("probability of a head") == "Probability", "topic")
 ok(M.identify_topic("volume of a cone") == "Surface areas and volumes", "topic")
+def _sq(q):
+    return [x for x in M.alternatives(M.solve(q)) if "square" in x][0]
+ok("(x - 2)² - 1 = 0" in _sq("x^2-4x+3=0"), "completing the square sign")
+ok("2(x + 1)² - 1 = 0" in _sq("2x^2+4x+1=0"), "completing the square with a")
+ok("(x + 1)² + 4 = 0" in _sq("x^2+2x+5=0"), "completing the square, positive constant")
 print(f"math solver OK ({n} checks)")

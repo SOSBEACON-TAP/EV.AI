@@ -29,7 +29,7 @@ _TRANSLATE_PROMPT = (
     "LINE:\n{text}"
 )
 
-_cache: "OrderedDict[tuple[str, str], dict]" = OrderedDict()
+_cache: "OrderedDict[tuple[str, str, str], dict]" = OrderedDict()
 _lock = threading.Lock()
 
 
@@ -50,7 +50,7 @@ def translate(text: str, target: str, ask_ai, source: str = "") -> dict:
     target = target if target in LANGUAGES else "English"
     if not text:
         return {"error": "Nothing to translate."}
-    key = (target, text)
+    key = (target, text, source if source in LANGUAGES else "")
     with _lock:
         if key in _cache:
             _cache.move_to_end(key)
@@ -63,9 +63,9 @@ def translate(text: str, target: str, ask_ai, source: str = "") -> dict:
                "uncertain": bool(d.get("uncertain", False))}
     else:                                   # the AI ignored the format: use its words, and say the result is uncertain
         plain = str(reply).strip()
-        if not plain:
-            return {"error": "No translation came back."}
-        out = {"translation": plain[:2 * MAX_CAPTION], "lang": "", "uncertain": True}
+        if not plain or plain == "...":                 # the AI used up its words thinking and said nothing
+            return {"error": "No translation came back. Try again."}
+        return {"translation": plain[:2 * MAX_CAPTION], "lang": "", "uncertain": True}     # not cached: the next try may do better
     with _lock:
         _cache[key] = out
         while len(_cache) > 200:

@@ -128,6 +128,19 @@ with sync_playwright() as pw:
     ok(len(page.evaluate("window.__calls")) == k, "no requests while off")
     ok(not q("#cap").is_visible(), "overlay hidden when off")
 
+    # switching off while a line waits its turn must not leave live translation dead
+    q("#speed").select_option("slow")
+    q("#on").check()
+    add_block(page, "Mia", "first wait line")
+    page.wait_for_timeout(2900)             # queued, waiting for the slow gap
+    q("#on").uncheck()
+    page.wait_for_timeout(3600)
+    q("#on").check()
+    add_block(page, "Mia2", "second wait line")
+    page.wait_for_timeout(6500)
+    ok("second wait line" in q("#hist").inner_text(), "live translation still works after being switched off mid-wait")
+    q("#on").uncheck()
+
     # type-a-line fallback
     q("#manual").fill("bonjour")
     q("#manualGo").click()
@@ -159,6 +172,10 @@ with sync_playwright() as pw:
     page.mouse.up()
     box1 = q("#panel").bounding_box()
     ok(abs(box1["x"] - box0["x"]) > 100 and box1["y"] > box0["y"] + 50, (box0, box1))
-    page.screenshot(path="/tmp/meet_panel.png")
+    # a new page load never starts with consent already ticked
+    page.evaluate("() => { window.chrome.storage.local.get = (k, cb) => cb({ evMeet: { consent: true, on: true } }); }")
+    page.evaluate("() => { document.getElementById('ev-meet-host').remove(); window.__evMeet = false; }")
+    page.add_script_tag(content=MEET_JS)
+    ok(not q("#consent").is_checked() and q("#on").is_disabled() and not q("#on").is_checked(), "consent is asked again on every page load")
     br.close()
 print(f"meet panel OK ({n} checks)")

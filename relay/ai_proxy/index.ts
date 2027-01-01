@@ -62,7 +62,14 @@ Deno.serve(async (req) => {
     uid = "u:" + u.user.id;
   }
 
-  // 2. limits
+  // 2. read and check the request first, so a bad or oversized one does not use up anybody's quota
+  const raw = await req.text();
+  if (new TextEncoder().encode(raw).length > MAX_BODY) return err(413, "Request too big.");
+  let b: Record<string, unknown>;
+  try { b = JSON.parse(raw); } catch { return err(400, "Bad JSON."); }
+  if (!Array.isArray(b.messages) || b.messages.length === 0) return err(400, "No messages.");
+
+  // limits
   const now = Date.now();
   const hits = (recent.get(uid) ?? []).filter((t) => now - t < 60_000);
   if (hits.length >= PER_MINUTE) return err(429, "Too many messages in a minute. Wait a moment.");
@@ -72,12 +79,7 @@ Deno.serve(async (req) => {
   if (qe) return err(500, "The usage counter is not set up (run schema.sql).");
   if (used === -1) return err(429, "You used today's free AI messages. They reset at midnight UTC, or use the offline AI.");
 
-  // 3. only a safe, bounded subset of the request is forwarded
-  const raw = await req.text();
-  if (raw.length > MAX_BODY) return err(413, "Request too big.");
-  let b: Record<string, unknown>;
-  try { b = JSON.parse(raw); } catch { return err(400, "Bad JSON."); }
-  if (!Array.isArray(b.messages) || b.messages.length === 0) return err(400, "No messages.");
+  // 3. only a safe, bounded subset of the request is forwarded (the body was already checked above)
   const out: Record<string, unknown> = {
     model: MODELS.includes(String(b.model)) ? b.model : MODELS[0],
     messages: b.messages,
@@ -111,6 +113,7 @@ Deno.serve(async (req) => {
     }
     if (up.status === 429 || up.status === 401 || up.status === 403 || up.status >= 500) {
       if (up.status === 429) resting.set(k, Date.now() + 60_000);
+      if (up.status === 401 || up.status === 403) resting.set(k, Date.now() + 600_000); // a dead server key: leave it alone for 10 minutes
       last = up;
       continue;
     }
@@ -137,6 +140,9 @@ Deno.serve(async (req) => {
       if (up.ok) return new Response(await up.text(), { status: 200, headers: { "content-type": "application/json" } });
     } catch { /* fall through */ }
   }
-  if (last) return new Response(await last.text(), { status: last.status, headers: { "content-type": "application/json" } });
+  if (last) {
+    if (last.status === 401 || last.status === 403) return err(502, "The free AI is being set up on the server. Try again later."); // never blame the user's sign-in for a server key
+    return new Response(await last.text(), { status: last.status, headers: { "content-type": "application/json" } });
+  }
   return err(502, "The AI service could not be reached.");
 });

@@ -16,6 +16,7 @@ defaults.
 import json
 import os
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -316,9 +317,17 @@ def get(key: str):
     return load()[key]
 
 
+_WRITE_LOCK = threading.RLock()        # the contacts sync thread and the window both write settings
+
+
 def set_value(key: str, value) -> None:
     if key not in DEFAULTS:
         raise KeyError(key)
+    with _WRITE_LOCK:
+        _set_value_locked(key, value)
+
+
+def _set_value_locked(key: str, value) -> None:
     stored = _read_stored()
     path = _path()
     if stored is None and path.exists():
