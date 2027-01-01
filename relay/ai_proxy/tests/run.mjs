@@ -1,0 +1,56 @@
+// Tests the free-AI proxy (relay/ai_proxy/index.ts) without Supabase or Groq: both are faked.
+// Run from the repo root:  node --experimental-strip-types relay/ai_proxy/tests/run.mjs
+import { readFileSync, writeFileSync, mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import assert from "node:assert/strict";
+
+const src = readFileSync(new URL("../index.ts", import.meta.url), "utf8")
+  .replace(/^import \{ createClient \}.*$/m,
+    'const createClient = () => ({ auth: { getUser: async () => ({ data: { user: { id: "u1" } }, error: null }) }, rpc: async () => { globalThis.takes = (globalThis.takes ?? 0) + 1; return { data: 1, error: null }; } });');
+const dir = mkdtempSync(join(tmpdir(), "evproxy-"));
+let n = 0;
+async function load(env, upstream) {
+  const file = join(dir, `p${n++}.ts`);
+  writeFileSync(file, src);
+  globalThis.takes = 0; globalThis.calls = [];
+  globalThis.Deno = { env: { get: (k) => env[k] }, serve: (h) => { globalThis.H = h; } };
+  globalThis.fetch = async (url, opt) => { const r = upstream(String(url), opt); globalThis.calls.push(r.tag); return new Response(r.body, { status: r.status }); };
+  await import(file);
+  return (body, headers = {}) => globalThis.H(new Request("http://x/functions/v1/ai-chat/chat/completions",
+    { method: "POST", headers: { authorization: "Bearer pub", ...headers }, body: typeof body === "string" ? body : JSON.stringify(body) }));
+}
+const chat = { messages: [{ role: "user", content: "hi" }] };
+const base = { GROQ_API_KEY: "g1", GROQ_API_KEY_2: "g2", EV_PUBLISHABLE_KEY: "pub" };
+const groqKey = (o) => o.headers.authorization.replace("Bearer ", "");
+
+// 1. a too-big or broken request costs no quota
+let call = await load(base, () => ({ tag: "x", status: 200, body: "{}" }));
+assert.equal((await call("x".repeat(1_600_000))).status, 413); assert.equal(globalThis.takes, 0);
+assert.equal((await call("{bad")).status, 400); assert.equal(globalThis.takes, 0);
+assert.equal((await call({ messages: [] })).status, 400); assert.equal(globalThis.takes, 0);
+assert.equal((await call(chat)).status, 200); assert.equal(globalThis.takes, 1);
+
+// 2. lanes: each kind of request starts on its own key
+call = await load(base, (u, o) => ({ tag: groqKey(o), status: 200, body: "{}" }));
+await call(chat, { "x-ev-lane": "chat" }); await call(chat, { "x-ev-lane": "code" });
+assert.deepEqual(globalThis.calls, ["g1", "g2"]);
+
+// 3. a limited key moves on to the next, then to Gemini
+call = await load({ ...base, GEMINI_API_KEY: "gem" }, (u, o) => u.includes("groq") ? { tag: "groq:" + groqKey(o), status: 429, body: "{}" } : { tag: "gemini", status: 200, body: '{"ok":1}' });
+let r = await call(chat); assert.equal(r.status, 200); assert.deepEqual(globalThis.calls, ["groq:g1", "groq:g2", "gemini"]);
+
+// 4. the last-resort service is used only after everything else fails
+call = await load({ ...base, EXTRA_AI_URL: "https://extra.example/v1/chat/completions", EXTRA_AI_KEY: "k", EXTRA_AI_MODEL: "m" },
+  (u) => u.includes("groq") ? { tag: "groq", status: 429, body: "{}" } : { tag: "extra", status: 200, body: "{}" });
+r = await call(chat); assert.equal(r.status, 200); assert.equal(globalThis.calls.at(-1), "extra");
+
+// 5. a dead server key is a 502 (never "your sign-in failed")
+call = await load({ GROQ_API_KEY: "g1", EV_PUBLISHABLE_KEY: "pub" }, () => ({ tag: "groq", status: 401, body: "{}" }));
+r = await call(chat); assert.equal(r.status, 502);
+
+// 6. an unknown model falls back to the first allowed one
+let seen = "";
+call = await load(base, (u, o) => { seen = JSON.parse(o.body).model; return { tag: "g", status: 200, body: "{}" }; });
+await call({ ...chat, model: "not-a-model" }); assert.equal(seen, "openai/gpt-oss-120b");
+console.log("ai proxy OK");
