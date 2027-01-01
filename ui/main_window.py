@@ -1457,21 +1457,32 @@ class MainWindow(QMainWindow):
                 if getattr(self, "_ringing", False):
                     continue
                 self._ringing = True
-                try:
-                    QApplication.beep()
-                    box = QMessageBox(self)
-                    box.setWindowTitle("EV call")
-                    box.setText(f"{n} is calling you on EV AI.")
-                    ans = box.addButton("ANSWER", QMessageBox.AcceptRole)
-                    box.addButton("DECLINE", QMessageBox.RejectRole)
-                    QTimer.singleShot(45000, box.close)
-                    box.exec()
-                    if box.clickedButton() is ans:
-                        webbrowser.open(friends.get().room_url(e["room"]))
-                    else:
-                        friends.get().decline_call(e["fid"], e["room"])
-                finally:
-                    self._ringing = False
+                QApplication.beep()
+                box = QMessageBox(self)
+                box.setWindowTitle("EV call")
+                box.setText(f"{n} is calling you on EV AI.")
+                ans = box.addButton("ANSWER", QMessageBox.AcceptRole)
+                box.addButton("DECLINE", QMessageBox.RejectRole)
+                box.setAttribute(Qt.WA_DeleteOnClose, True)
+
+                def _finished(_r=0, box=box, ans=ans, e=e):             # not exec(): a nested loop would freeze EV's own events
+                    try:
+                        if box.clickedButton() is ans:
+                            webbrowser.open(friends.get().room_url(e["room"]))
+                        else:
+                            friends.get().decline_call(e["fid"], e["room"])
+                    except Exception as ex:                             # noqa: BLE001
+                        print(f"[EV AI] call answer: {ex}")
+                    finally:
+                        self._ringing = False
+                box.finished.connect(_finished)
+                def _stop_ringing(box=box):
+                    try:
+                        box.close()
+                    except RuntimeError:                                # already answered and deleted
+                        pass
+                QTimer.singleShot(45000, _stop_ringing)                  # unanswered: it stops ringing and counts as declined
+                box.open()
 
     def _open_games(self):
         """The games window (Game mode). One window, kept so a friend's moves always reach it."""

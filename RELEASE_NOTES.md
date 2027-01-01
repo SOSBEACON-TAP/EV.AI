@@ -6,6 +6,7 @@ FIXED
 - Meet panel translation: an empty answer from the AI is now an error instead of showing "...", and failed answers are not remembered. The translation length limit is higher.
 - Settings could occasionally fail to save when the Google contacts sync and the window saved at the same moment.
 - Big screenshots that were still too large after shrinking are now shrunk harder instead of failing.
+- An incoming EV call no longer freezes the rest of EV while the ANSWER / DECLINE box is open. Unanswered calls stop ringing after 45 seconds and count as declined.
 - Free AI server: a request that is too big or broken no longer uses up anyone's daily messages, and a bad server key is no longer reported as a sign-in problem. Redeploy relay/ai_proxy/index.ts to get this.
 
 EV AI 1.0.77 (build 117)
