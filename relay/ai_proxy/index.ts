@@ -25,6 +25,11 @@ const KEYS = ["GROQ_API_KEY", "GROQ_API_KEY_2", "GROQ_API_KEY_3", "GROQ_API_KEY_
 const GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions";
 const GEMINI_KEY = (Deno.env.get("GEMINI_API_KEY") ?? "").trim();
 const GEMINI_MODEL = (Deno.env.get("EV_AI_GEMINI_MODEL") ?? "gemini-3.8-flash").trim();
+// Optional last resort (after Groq and Gemini): any OpenAI-compatible service. Secrets: EXTRA_AI_URL (the full
+// .../chat/completions address), EXTRA_AI_KEY, EXTRA_AI_MODEL. Only used when the others have all failed.
+const EXTRA_URL = (Deno.env.get("EXTRA_AI_URL") ?? "").trim();
+const EXTRA_KEY = (Deno.env.get("EXTRA_AI_KEY") ?? "").trim();
+const EXTRA_MODEL = (Deno.env.get("EXTRA_AI_MODEL") ?? "").trim();
 const resting = new Map<number, number>();
 let turn = 0;
 const MAX_BODY = 1_500_000; // bytes (screenshots for Observe mode travel as images)
@@ -121,6 +126,16 @@ Deno.serve(async (req) => {
       });
       if (up.ok) return new Response(await up.text(), { status: 200, headers: { "content-type": "application/json" } });
     } catch { /* fall through to the Groq answer below */ }
+  }
+  if (EXTRA_URL.startsWith("https://") && EXTRA_KEY && EXTRA_MODEL) {
+    try {
+      const up = await fetch(EXTRA_URL, {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: `Bearer ${EXTRA_KEY}` },
+        body: JSON.stringify({ ...out, model: EXTRA_MODEL }),
+      });
+      if (up.ok) return new Response(await up.text(), { status: 200, headers: { "content-type": "application/json" } });
+    } catch { /* fall through */ }
   }
   if (last) return new Response(await last.text(), { status: last.status, headers: { "content-type": "application/json" } });
   return err(502, "The AI service could not be reached.");

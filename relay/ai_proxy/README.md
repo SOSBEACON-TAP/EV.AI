@@ -41,3 +41,9 @@ Create a key in Google AI Studio and add it as the Edge Function secret `GEMINI_
 or down, the server sends the same request to Gemini's OpenAI-compatible endpoint instead. Optionally set `EV_AI_GEMINI_MODEL`
 to the model name you want (default `gemini-3.8-flash`; check Google's model list for the current name). Check Google's free-tier
 terms before relying on it: free-tier content may be used to improve their products.
+
+## Optional last resort: another OpenAI-compatible service
+
+Secrets `EXTRA_AI_URL` (the full `https://.../v1/chat/completions` address), `EXTRA_AI_KEY` and `EXTRA_AI_MODEL` add one more
+fallback, tried only after every Groq key and Gemini have failed. Paste the key into Supabase yourself; never into chat. Everything
+users send to EV's free AI can reach whichever service you add here, so only add a service you trust, and name it in the privacy page.
