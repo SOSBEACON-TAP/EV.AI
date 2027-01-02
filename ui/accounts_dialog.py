@@ -730,7 +730,8 @@ def _restart_app() -> None:
         # CREATE_NO_WINDOW can't be combined: the console window would show.)
         flags = (0x08000000 | 0x00000200) if updating else (0x00000008 | 0x00000200)
     try:
-        subprocess.Popen(command, cwd=str(APP_ROOT), creationflags=flags, close_fds=True)
+        subprocess.Popen(command, cwd=str(APP_ROOT), creationflags=flags, close_fds=True,
+                         env=dict(os.environ, EV_AI_RESTARTING="1"))       # the new copy waits for this one to close
     except OSError as e:
         QMessageBox.warning(None, "Restart", f"Couldn't restart automatically ({e}). Please start EV.AI again yourself.")
         return

@@ -133,7 +133,8 @@ class MainWindow(QMainWindow):
         if user_prefs.get("always_on_top"):
             self.setWindowFlag(Qt.WindowStaysOnTopHint, True)
         self._tray = TrayController(self)
-        self._tray.set_enabled(user_prefs.get("minimize_to_tray"))
+        user_prefs.set_value("minimize_to_tray", True)       # closing always hides to the tray (no setting any more)
+        self._tray.set_enabled(True)
         self._hotkey = GlobalHotkey(self.toggle_visibility)
         self._focus = FocusMode(self)
         self._focus.blocked.connect(self._on_focus_blocked)

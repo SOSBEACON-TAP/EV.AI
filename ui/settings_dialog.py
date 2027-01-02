@@ -591,12 +591,7 @@ class SettingsDialog(QDialog):
         self._top_check.toggled.connect(self._on_always_on_top)
         root.addWidget(self._top_check)
 
-        self._tray_check = QCheckBox("Minimize to the system tray when closed")
-        self._tray_check.setChecked(user_prefs.get("minimize_to_tray"))
-        self._tray_check.toggled.connect(self._on_tray_toggled)
-        root.addWidget(self._tray_check)
-
-        self._start_tray_check = WrapCheckBox("Start hidden in the tray (needs the option above)")
+        self._start_tray_check = WrapCheckBox("Start hidden in the tray")
         self._start_tray_check.setChecked(user_prefs.get("start_in_tray"))
         self._start_tray_check.toggled.connect(lambda on: user_prefs.set_value("start_in_tray", on))
         root.addWidget(self._start_tray_check)
@@ -843,7 +838,7 @@ class SettingsDialog(QDialog):
         checks = {
             self._transitions_check: "mode_transitions",
             self._top_check: "always_on_top",
-            self._tray_check: "minimize_to_tray", self._start_tray_check: "start_in_tray",
+            self._start_tray_check: "start_in_tray",
             self._hotkey_check: "global_hotkey",
             self._offline_check: "offline_first", self._briefing_check: "briefing_on_start",
             self._auto_update_check: "auto_check_updates",
@@ -910,7 +905,6 @@ class SettingsDialog(QDialog):
         self._profile_combo.blockSignals(False)
         self._on_profile_selected()
         self.always_on_top_changed.emit(user_prefs.get("always_on_top"))
-        self.minimize_to_tray_changed.emit(user_prefs.get("minimize_to_tray"))
         self.global_hotkey_changed.emit(user_prefs.get("global_hotkey"))
 
     # -- system & about ---------------------------------------------------------
@@ -1536,17 +1530,6 @@ class SettingsDialog(QDialog):
     def _on_hotkey_toggled(self, enabled: bool) -> None:
         user_prefs.set_value("global_hotkey", enabled)
         self.global_hotkey_changed.emit(enabled)
-
-    def _on_tray_toggled(self, enabled: bool) -> None:
-        from PySide6.QtWidgets import QSystemTrayIcon
-        if enabled and not QSystemTrayIcon.isSystemTrayAvailable():
-            self._tray_check.blockSignals(True)
-            self._tray_check.setChecked(False)
-            self._tray_check.blockSignals(False)
-            QMessageBox.information(self, "System tray", "This system has no tray available.")
-            return
-        user_prefs.set_value("minimize_to_tray", enabled)
-        self.minimize_to_tray_changed.emit(enabled)
 
     def _on_auto_cache(self, enabled: bool) -> None:
         user_prefs.set_value("auto_clear_pycache", enabled)

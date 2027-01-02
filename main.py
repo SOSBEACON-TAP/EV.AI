@@ -183,6 +183,37 @@ def main() -> int:
                 return 0
         except Exception as e:
             print(f"[EV AI] Update-in-progress check skipped: {e}")
+    # Only one EV AI at a time: a second start just brings the running one to the front (core/single_instance.py).
+    try:
+        from PySide6.QtCore import QObject, Signal as _Signal
+        from core import single_instance as _single
+
+        class _ShowBus(QObject):
+            show = _Signal()
+
+        _bus = _ShowBus()
+
+        def _bring_to_front() -> None:
+            w = state.get("window")          # defined further down in main(); set before anything can call this
+            if w is None:
+                return
+            try:
+                if w.isMinimized():
+                    w.showNormal()
+                w.show()
+                w.raise_()
+                w.activateWindow()
+            except Exception as ex:                  # noqa: BLE001
+                print(f"[EV AI] bring to front: {ex}")
+
+        _bus.show.connect(_bring_to_front)
+        if not _single.acquire(lambda: _bus.show.emit(), background="--background" in sys.argv):
+            print("[EV AI] EV AI is already running: showing that window instead")
+            return 0
+        app.aboutToQuit.connect(_single.release)
+        app._ev_show_bus = _bus
+    except Exception as e:                           # noqa: BLE001
+        print(f"[EV AI] single-instance check skipped: {e}")
     # Give the app font a real point size: some widgets otherwise ask for a
     # size of -1, which Qt reports as "QFont::setPointSize: Point size <= 0".
     _font = app.font()
