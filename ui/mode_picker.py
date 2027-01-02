@@ -67,9 +67,24 @@ class ModePicker(QDialog):
         self._corrupt_t0: float | None = None        # set when Ultron was chosen: the wheel corrupts, then closes
         self._unlock_t0: float | None = None         # set by play_unlock(): a light runs round every chip, then the chains fall
         self._break_t0: float | None = None
+        self._open_t0 = time.monotonic()             # the wheel grows in ...
+        self._leave_t0: float | None = None          # ... and shrinks away when it closes
+        self._leave_result = 0
         self._timer = QTimer(self)
         self._timer.timeout.connect(self._tick)
         self._timer.start(33)
+
+    _OPEN_S = 0.30
+    _LEAVE_S = 0.38
+
+    def _presence(self) -> float:
+        """0..1: how much of the wheel is showing (grows in when it opens, shrinks away when it closes)."""
+        now = time.monotonic()
+        if self._leave_t0 is not None:
+            k = min(1.0, (now - self._leave_t0) / self._LEAVE_S)
+            return 1.0 - k * k * (3 - 2 * k)
+        k = min(1.0, (now - self._open_t0) / self._OPEN_S)
+        return 1.0 - (1.0 - k) ** 3
 
     _SWEEP_S = 3.0
     _BREAK_S = 0.9
@@ -103,8 +118,15 @@ class ModePicker(QDialog):
                 self._unlock_t0 = self._break_t0 = None
 
     def done(self, result: int) -> None:
+        if self._leave_t0 is None:                    # first close request: play the exit animation, then really close
+            self._leave_t0 = time.monotonic()
+            self._leave_result = result
+            if not self._timer.isActive():
+                self._timer.start(33)
+            self.update()
+            return
         self._timer.stop()
-        super().done(result)
+        super().done(self._leave_result)
 
     # -- geometry -------------------------------------------------------------------------------
     def _center(self) -> QPointF:
@@ -144,10 +166,12 @@ class ModePicker(QDialog):
             self._charging = self._read_charging()
         self._spin = (self._spin + 0.8) % 360
         self._advance_unlock()
+        if self._leave_t0 is not None and time.monotonic() - self._leave_t0 >= self._LEAVE_S:
+            self.done(self._leave_result)
+            return
         if self._charging:
             self._ring_spin = (self._ring_spin + 0.8) % 360
         if self._corrupt_t0 is not None and time.monotonic() - self._corrupt_t0 >= 0.95:
-            self._timer.stop()
             self._corrupt_t0 = None
             self.chosen.emit("ultron")
             self.accept()
@@ -498,6 +522,12 @@ class ModePicker(QDialog):
         p.setRenderHint(QPainter.Antialiasing)
         p.setRenderHint(QPainter.SmoothPixmapTransform)
         c = self._center()
+        pres = self._presence()
+        if pres < 1.0:                                 # opening / closing: scale about the middle and fade
+            p.translate(c)
+            p.scale(0.80 + 0.20 * pres, 0.80 + 0.20 * pres)
+            p.translate(-c.x(), -c.y())
+            p.setOpacity(pres)
         ct = 0.0 if self._corrupt_t0 is None else min(1.0, (time.monotonic() - self._corrupt_t0) / 0.9)
         p.setPen(QPen(QColor(int(120 + 135 * ct), int(200 - 150 * ct), int(255 - 205 * ct), 90), 1.5))
         p.setBrush(QColor(int(6 + 30 * ct), int(10 - 6 * ct), int(18 - 10 * ct), 240))

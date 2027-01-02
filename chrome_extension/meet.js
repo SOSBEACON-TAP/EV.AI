@@ -9,7 +9,7 @@
     "French", "Spanish", "German", "Portuguese", "Italian", "Russian", "Arabic", "Japanese", "Korean", "Chinese (Simplified)",
     "Indonesian", "Turkish"];
   const SPEED = { fast: { settle: 900, gap: 900 }, normal: { settle: 1500, gap: 1800 }, slow: { settle: 2600, gap: 3200 } };
-  const DEF = { open: false, tab: "tr", on: false, consent: false, target: "English", source: "auto", size: 22, pos: "bottom",
+  const DEF = { open: false, tab: "tr", on: false, target: "English", source: "auto", size: 22, pos: "bottom",
     color: "#ffffff", speed: "normal", showOrig: true, showTrans: true, speak: false, voice: "", rate: 1, volume: 1, mathMode: "steps" };
   let S = { ...DEF };
   const store = {
@@ -83,7 +83,6 @@
     <div class="body on" id="b_tr">
       <label><span class="n">Translate into</span><select id="target"></select></label>
       <label><span class="n">Spoken language</span><select id="source"></select></label>
-      <label><input type="checkbox" id="consent"><span class="n">I'll tell the others in the meeting I'm using translated captions</span></label>
       <label><span class="n"><b>Live translation</b></span><input type="checkbox" id="on"></label>
       <div class="note" id="status">Turn on Meet's captions (the CC button), then switch Live translation on.</div>
       <div class="note">Only the caption text on your screen is sent, to EV on this computer. No audio is captured or recorded.</div>
@@ -140,8 +139,7 @@
     }
   }
   function syncControls() {
-    $("target").value = S.target; $("source").value = S.source; $("consent").checked = S.consent; $("on").checked = S.on;
-    $("on").disabled = !S.consent;
+    $("target").value = S.target; $("source").value = S.source; $("on").checked = S.on;
     for (const k of ["size", "color", "rate", "volume", "pos", "speed"]) $(k).value = S[k];
     for (const k of ["showOrig", "showTrans", "speak"]) $(k).checked = S[k];
     $("mathMode").value = S.mathMode;
@@ -158,10 +156,9 @@
     if (key === "on") { S.on ? startWatching() : stopWatching(); }
     change();
   });
-  for (const [id, key, num] of [["target", "target"], ["source", "source"], ["consent", "consent"], ["on", "on"], ["size", "size", 1], ["pos", "pos"],
+  for (const [id, key, num] of [["target", "target"], ["source", "source"], ["on", "on"], ["size", "size", 1], ["pos", "pos"],
     ["color", "color"], ["speed", "speed"], ["showOrig", "showOrig"], ["showTrans", "showTrans"], ["speak", "speak"], ["voice", "voice"],
     ["rate", "rate", 1], ["volume", "volume", 1], ["mathMode", "mathMode"]]) bind(id, key, num);
-  $("consent").addEventListener("input", () => { if (!S.consent && S.on) { S.on = false; stopWatching(); change(); } });
   $("pill").onclick = () => { S.open = !S.open; change(); };
   $("min").onclick = () => { S.open = false; change(); };
   $("t_tr").onclick = () => { S.tab = "tr"; change(); };
@@ -303,7 +300,7 @@
     if (Date.now() >= errorUntil) setStatus("Translating live…", "ok");
     pump();
   }
-  function startWatching() { stopWatching(); if (!S.consent) return; setStatus("Looking for Meet's captions…"); timer = setInterval(scan, 600); scan(); }
+  function startWatching() { stopWatching(); setStatus("Looking for Meet's captions…"); timer = setInterval(scan, 600); scan(); }
   function stopWatching() { gen++; if (timer) clearInterval(timer); timer = null; queue.length = 0; try { speechSynthesis.cancel(); } catch (e) { /* none */ } $("cap").style.display = "none"; setStatus("Live translation is off."); }
 
   $("manualGo").onclick = async () => { const v = $("manual").value.trim(); if (!v) return; setStatus("Translating…"); await translateLine("", v, true); $("manual").value = ""; };
@@ -347,7 +344,7 @@
   fillLangs(); fillVoices();
   try { speechSynthesis.onvoiceschanged = fillVoices; } catch (e) { /* no speech */ }
   store.load().then((v) => {
-    S = { ...DEF, ...v, on: false, consent: false };          // live translation never starts by itself: you switch it on each meeting
+    S = { ...DEF, ...v, on: false };          // live translation never starts by itself: you switch it on each meeting
     syncControls(); render();
   });
   syncControls();

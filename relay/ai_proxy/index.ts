@@ -111,7 +111,17 @@ Deno.serve(async (req) => {
     } catch {
       continue; // network trouble: try the next key
     }
-    if (up.status === 429 || up.status === 401 || up.status === 403 || up.status >= 500) {
+    if (up.status === 413 && (out.max_tokens as number) > 700) {
+      // "request too large" for this key's per-minute token limit: the answer length counts too, so ask for a shorter answer once
+      try {
+        up = await fetch(GROQ_URL, {
+          method: "POST",
+          headers: { "content-type": "application/json", authorization: `Bearer ${KEYS[k]}` },
+          body: JSON.stringify({ ...out, max_tokens: 700 }),
+        });
+      } catch { continue; }
+    }
+    if (up.status === 413 || up.status === 429 || up.status === 401 || up.status === 403 || up.status >= 500) {
       if (up.status === 429) resting.set(k, Date.now() + 60_000);
       if (up.status === 401 || up.status === 403) resting.set(k, Date.now() + 600_000); // a dead server key: leave it alone for 10 minutes
       last = up;

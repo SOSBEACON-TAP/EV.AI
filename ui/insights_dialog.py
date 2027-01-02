@@ -346,7 +346,7 @@ class InsightsDialog(QDialog):
         self._cats.set_rows([(c, s, app_usage.fmt_duration(s)) for c, s in cats.items() if s > 0])
         self._week.set_days(app_usage.daily_totals(7))
         try:
-            from core import parent_report, shorts
+            from core import shorts                      # parent_report is imported at the top: a local import here would shadow it
             ds = parent_report._period_days(period)
             sh, vd = shorts.range_counts(ds)
             self._shorts_laptop.setText("Laptop: " + parent_report._count_words(sh, vd, shorts.range_watched(ds)))

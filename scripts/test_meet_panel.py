@@ -72,9 +72,8 @@ with sync_playwright() as pw:
     ok(not q("#panel").is_visible(), "panel starts closed")
     q("#pill").click()
     ok(q("#panel").is_visible() and q("#t_tr").is_visible() and q("#t_ma").is_visible(), "panel opens with both tabs")
-    ok(q("#on").is_disabled(), "live translation needs consent first")
-    q("#consent").check()
-    ok(not q("#on").is_disabled(), "consent unlocks it")
+    ok(q("#consent").count() == 0, "there is no consent tick any more")
+    ok(not q("#on").is_disabled() and not q("#on").is_checked(), "live translation is ready but never starts by itself")
     page.evaluate("document.getElementById('ev-meet-host').shadowRoot.querySelector('details').open = true")
     q("#target").select_option("English")
     q("#speed").select_option("fast")
@@ -148,7 +147,7 @@ with sync_playwright() as pw:
     ok("T(bonjour)" in q("#hist").inner_text(), "manual translate")
 
     # consent off also switches it off, and it never starts by itself after a reload
-    ok(page.evaluate("window.__saved.evMeet.consent") is True, "settings are saved")
+    ok(page.evaluate("window.__saved.evMeet.target") == "English", "settings are saved")
 
     # maths tab
     q("#t_ma").click()
@@ -176,6 +175,6 @@ with sync_playwright() as pw:
     page.evaluate("() => { window.chrome.storage.local.get = (k, cb) => cb({ evMeet: { consent: true, on: true } }); }")
     page.evaluate("() => { document.getElementById('ev-meet-host').remove(); window.__evMeet = false; }")
     page.add_script_tag(content=MEET_JS)
-    ok(not q("#consent").is_checked() and q("#on").is_disabled() and not q("#on").is_checked(), "consent is asked again on every page load")
+    ok(not q("#on").is_checked(), "live translation is off again on every page load")
     br.close()
 print(f"meet panel OK ({n} checks)")

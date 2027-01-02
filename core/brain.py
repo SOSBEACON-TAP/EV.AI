@@ -480,8 +480,10 @@ class Brain:
         messages += [{"role": m["role"], "content": m["content"]} for m in self._history]
         tools = self._openai_style_tool_schemas() if self._router else None
 
+        short_answer = False                                       # set after a 413 with nothing else to cut
         for _ in range(MAX_TOOL_ITERATIONS):
-            kwargs = dict(model=self._model_for_mode(), messages=messages, max_tokens=self._effective_max_tokens())
+            kwargs = dict(model=self._model_for_mode(), messages=messages,
+                          max_tokens=min(self._effective_max_tokens(), 700) if short_answer else self._effective_max_tokens())
             if tools:
                 kwargs["tools"] = tools
             if self._lane_headers():
@@ -512,7 +514,15 @@ class Brain:
             except groq.RateLimitError as e:
                 raise BrainError("AI service rate limit reached — try again in a moment.") from e
             except groq.APIStatusError as e:
-                if e.status_code == 413 and getattr(self, "_tool_limit", 99) > 3:
+                detail = ""
+                try:
+                    detail = str(getattr(e, "message", "") or "")[:200]
+                except Exception:                                  # noqa: BLE001
+                    pass
+                if e.status_code == 413 and not tools and not short_answer:
+                    short_answer = True                            # nothing else to cut: ask for a shorter answer and try once more
+                    continue
+                if e.status_code == 413 and getattr(self, "_tool_limit", 99) > 3 and tools:
                     # Request too big for this plan: offer fewer tools and try again. The second time
                     # also drops the older chat, keeping only the system prompt and the newest message.
                     if getattr(self, "_tool_limit", 99) > 8:
@@ -524,7 +534,7 @@ class Brain:
                     tools = self._openai_style_tool_schemas() if self._router else None
                     continue
                 raise BrainError("This request is too big for the AI plan in use (413). "
-                                 "Try a shorter message and ask again.") from e
+                                 "Try a shorter message and ask again." + (f" [{detail}]" if detail else "")) from e
 
             message = response.choices[0].message
             tool_calls = getattr(message, "tool_calls", None)
