@@ -173,21 +173,27 @@ with sync_playwright() as pw:
     ok(abs(box1["x"] - box0["x"]) > 100 and box1["y"] > box0["y"] + 50, (box0, box1))
     # every open / close effect: the panel stays while the effect plays, then is really gone; opening again works
     q("#t_tr").click()                       # the effect setting lives on the translator tab
-    for fx, ms in (("simple", 260), ("portal", 700), ("snap", 1200), ("suit", 700), ("mix", 1200)):
+    SHOTS = {"portal": (0.4, 0.9, 1.4), "snap": (0.7, 1.3, 1.9), "suit": (0.5, 1.0, 1.7)}
+    TOTAL = {"simple": 0.26, "portal": 1.9, "snap": 2.6, "suit": 2.35, "mix": 2.6}
+    for fx in ("simple", "portal", "snap", "suit", "mix"):
         q("#fx").select_option(fx)
         q("#min").click()
         page.wait_for_timeout(50)
-        ok(q("#panel").is_visible(), fx + ": still on screen while the exit plays")
-        if fx in ("portal", "snap", "suit"):
-            page.screenshot(path=f"/tmp/meet_fx_{fx}_out.png")
-        page.wait_for_timeout(ms)
+        if fx in ("snap", "mix"):                  # the panel itself is swapped for its dust
+            ok(page.evaluate("document.getElementById('ev-meet-host').shadowRoot.getElementById('fxc').style.display === 'block'"), fx + ": dust is being drawn")
+        else:
+            ok(q("#panel").is_visible(), fx + ": still on screen while the exit plays")
+        spent = 0.05
+        for k, when in enumerate(SHOTS.get(fx, ())):
+            page.wait_for_timeout(int((when - spent) * 1000)); spent = when
+            page.screenshot(path=f"/tmp/meet_fx_{fx}_out{k}.png")
+        page.wait_for_timeout(int((TOTAL[fx] + 0.3 - spent) * 1000))
         ok(not q("#panel").is_visible(), fx + ": gone after the exit")
+        ok(not page.evaluate("document.getElementById('ev-meet-host').shadowRoot.getElementById('fxc').style.display === 'block'"), fx + ": the screen overlay is removed")
         q("#pill").click()
-        page.wait_for_timeout(120)
-        if fx in ("portal", "snap", "suit"):
-            page.screenshot(path=f"/tmp/meet_fx_{fx}_in.png")
-        page.wait_for_timeout(1000)
+        page.wait_for_timeout(1100)
         ok(q("#panel").is_visible(), fx + ": opens again")
+        ok(page.evaluate("getComputedStyle(document.getElementById('ev-meet-host').shadowRoot.getElementById('panel')).opacity") == "1", fx + ": fully visible again")
     ok(page.evaluate("document.getElementById('ev-meet-host').shadowRoot.getElementById('dmap').getAttribute('scale')") in ("0", "320"), "dust filter settled")
 
     # a new page load never starts with consent already ticked

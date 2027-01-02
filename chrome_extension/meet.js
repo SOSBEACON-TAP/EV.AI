@@ -43,6 +43,8 @@
     .panel.open, .panel.closing { display: flex; transform-origin: 100% 0; }
     /* open / close effects: slide (simple), portal (a fiery ring opens), snap (it turns to dust), suit (it assembles with a scan) */
     .panel.open.in-slide { animation: evin .24s cubic-bezier(.2,.8,.3,1); }
+    #fxc { position: fixed; left: 0; top: 0; width: 100vw; height: 100vh; pointer-events: none; z-index: 2147483646; display: none; }
+    .panel.closing.out-snap, .panel.closing.out-portal, .panel.closing.out-suit { pointer-events: none; }
     .panel.closing.out-slide { animation: evout .2s ease-in forwards; pointer-events: none; }
     @keyframes evin { from { opacity: 0; transform: translateX(28px) scale(.92); } to { opacity: 1; transform: none; } }
     @keyframes evout { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateX(28px) scale(.92); } }
@@ -50,18 +52,14 @@
       border: 6px solid #ff9a2e; box-shadow: 0 0 30px 6px #ff8a1e, inset 0 0 30px 6px #ff8a1e; pointer-events: none; }
     .panel.open.in-portal { animation: portalin .75s cubic-bezier(.2,.7,.2,1); }
     .panel.open.in-portal::after { animation: ringin .75s ease-out; }
-    .panel.closing.out-portal { animation: portalout .6s ease-in forwards; pointer-events: none; }
-    .panel.closing.out-portal::after { animation: ringout .6s ease-in forwards; }
     @keyframes portalin { from { clip-path: circle(0% at 50% 50%); } to { clip-path: circle(90% at 50% 50%); } }
     @keyframes portalout { from { clip-path: circle(90% at 50% 50%); } to { clip-path: circle(0% at 50% 50%); } }
     @keyframes ringin { 0% { opacity: 1; transform: scale(.05) rotate(0); } 70% { opacity: 1; } 100% { opacity: 0; transform: scale(1.1) rotate(300deg); } }
     @keyframes ringout { 0% { opacity: 0; transform: scale(1.1) rotate(300deg); } 30% { opacity: 1; } 100% { opacity: 1; transform: scale(.05) rotate(0); } }
-    .panel.closing.out-snap { pointer-events: none; filter: url(#evdust); animation: snapout 1.1s ease-in forwards; }
     .panel.open.in-snap { filter: url(#evdust); animation: snapin .9s ease-out; }
     @keyframes snapout { from { opacity: 1; transform: none; } 60% { opacity: .7; } to { opacity: 0; transform: translate(60px, -40px) rotate(4deg); } }
     @keyframes snapin { from { opacity: 0; transform: translate(60px, -40px) rotate(4deg); } 40% { opacity: .7; } to { opacity: 1; transform: none; } }
     .panel.open.in-suit { animation: suitin .8s cubic-bezier(.3,.6,.2,1); }
-    .panel.closing.out-suit { animation: suitout .6s ease-in forwards; pointer-events: none; }
     @keyframes suitin { 0% { clip-path: inset(0 0 100% 0); box-shadow: 0 0 0 #4da3ff; filter: brightness(2.2); } 60% { filter: brightness(1.6); box-shadow: 0 0 60px 8px #4da3ff; }
       100% { clip-path: inset(0); filter: none; box-shadow: 0 12px 44px rgba(0,0,0,.6); } }
     @keyframes suitout { 0% { clip-path: inset(0); filter: brightness(1.6); box-shadow: 0 0 50px 6px #4da3ff; } 100% { clip-path: inset(100% 0 0 0); filter: brightness(2.4); box-shadow: 0 0 0 #4da3ff; } }
@@ -99,6 +97,7 @@
     .why { color: #8fb8c8; margin-left: 10px; }
     details summary { cursor: pointer; color: #4da3ff; }
   </style>
+  <canvas id="fxc"></canvas>
   <svg width="0" height="0" style="position:absolute"><filter id="evdust" x="-30%" y="-30%" width="160%" height="160%"><feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="2" seed="7" result="n"/><feDisplacementMap id="dmap" in="SourceGraphic" in2="n" scale="0"/></filter></svg>
   <button class="pill" id="pill" title="EV Meet: translate captions, solve maths">EV MEET</button>
   <div class="panel" id="panel">
@@ -164,6 +163,170 @@
       LANGS.forEach((l) => { const o = document.createElement("option"); o.value = l; o.textContent = l; sel.appendChild(o); });
     }
   }
+
+  // ---- full-screen exit effects (drawn on a canvas over the whole page) -------------------------------------------------
+  let fxRaf = 0, fxTimer = 0;
+  const rnd = (a, b) => a + Math.random() * (b - a);
+  function fxCancel() {
+    cancelAnimationFrame(fxRaf); clearTimeout(fxTimer); fxRaf = 0;
+    const c = $("fxc"); if (c) c.style.display = "none";
+    const pn = $("panel"); if (pn) { pn.style.transform = ""; pn.style.opacity = ""; pn.style.visibility = ""; pn.style.transformOrigin = ""; }
+  }
+  function fxRun(ms, frame, done) {                            // calls frame(ctx, seconds) every animation frame for ms milliseconds
+    const c = $("fxc"); c.width = innerWidth; c.height = innerHeight; c.style.display = "block";
+    const g = c.getContext("2d"); const t0 = performance.now();
+    const step = (now) => {
+      const t = (now - t0) / 1000;
+      g.clearRect(0, 0, c.width, c.height);
+      frame(g, t);
+      if (t * 1000 < ms) fxRaf = requestAnimationFrame(step); else { fxCancel(); done && done(); }
+    };
+    fxRaf = requestAnimationFrame(step);
+  }
+  function rasterize(el, rect) {                               // a picture of the panel, so it can crumble into its own pixels
+    return new Promise((resolve) => {
+      let finished = false; const fin = (v) => { if (!finished) { finished = true; resolve(v); } };
+      setTimeout(() => fin(null), 450);
+      try {
+        const w = Math.ceil(rect.width), h = Math.ceil(rect.height);
+        const clone = el.cloneNode(true);
+        clone.setAttribute("style", `position:static;display:flex;width:${w}px;height:${h}px;max-height:none;animation:none;transform:none;filter:none;clip-path:none;opacity:1;`);
+        const css = root.querySelector("style").textContent;
+        const xml = new XMLSerializer().serializeToString(clone);
+        const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><foreignObject width="100%" height="100%"><div xmlns="http://www.w3.org/1999/xhtml"><style>${css}</style>${xml}</div></foreignObject></svg>`;
+        const img = new Image();
+        img.onload = () => {
+          try { const cv = document.createElement("canvas"); cv.width = w; cv.height = h; const g = cv.getContext("2d"); g.drawImage(img, 0, 0); fin({ data: g.getImageData(0, 0, w, h).data, w, h }); }
+          catch { fin(null); }
+        };
+        img.onerror = () => fin(null);
+        img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+      } catch { fin(null); }
+    });
+  }
+  const FX_MS = { snap: 2500, portal: 1800, suit: 2250 };
+
+  async function exitSnap(pn, r) {                             // "I don't feel so good": the panel turns to dust, left to right
+    const pic = await rasterize(pn, r);
+    const P = []; const step = 3;
+    const pal = ["#0b1322", "#15233d", "#4da3ff", "#ffffff", "#2b3b5c", "#7fc4ff"];
+    for (let y = 0; y < r.height; y += step) for (let x = 0; x < r.width; x += step) {
+      let css;
+      if (pic) { const i = (Math.floor(y) * pic.w + Math.floor(x)) * 4; if (pic.data[i + 3] < 40) continue; css = `rgb(${pic.data[i]},${pic.data[i + 1]},${pic.data[i + 2]})`; }
+      else css = pal[(Math.random() * pal.length) | 0];
+      P.push({ x: r.left + x, y: r.top + y, css, d: (x / r.width) * 1.0 + (y / r.height) * 0.25 + Math.random() * 0.3,
+        vx: rnd(50, 230), vy: rnd(-200, -20), life: rnd(0.8, 1.5), ph: rnd(0, 6.3), s: rnd(2.2, 3.6) });
+    }
+    let first = true;
+    fxRun(FX_MS.snap, (g, t) => {
+      for (const p of P) {
+        const dt = t - p.d;
+        if (dt <= 0) { g.globalAlpha = 1; g.fillStyle = p.css; g.fillRect(p.x, p.y, step, step); continue; }   // not yet touched
+        if (dt > p.life) continue;
+        const k = dt / p.life;
+        g.globalAlpha = (1 - k) * (1 - k);
+        g.fillStyle = p.css;
+        const x = p.x + p.vx * dt * (0.6 + k) + Math.sin(dt * 4 + p.ph) * 10 * k, y = p.y + p.vy * dt - 40 * dt * dt * 0.3;
+        const sz = p.s * (1 - k * 0.6);
+        g.fillRect(x, y, sz, sz);
+      }
+      g.globalAlpha = 1;
+      if (first) { first = false; pn.style.visibility = "hidden"; }
+    });
+  }
+
+  function exitPortal(pn, r) {                                 // an orange ring opens, the panel is pulled through, the ring closes
+    const cx = r.left + r.width / 2, cy = r.top + r.height / 2, R0 = Math.min(Math.max(r.width, r.height) * 0.5, 300);
+    const sparks = Array.from({ length: 260 }, () => ({ a: rnd(0, 6.283), w: rnd(1.5, 3.2) * (Math.random() < 0.5 ? -1 : 1), off: rnd(-7, 7), c: ["#ffb347", "#ff8a1e", "#ff5a00", "#fff3c0"][(Math.random() * 4) | 0] }));
+    const embers = [];
+    const ease = (k) => 1 - Math.pow(1 - k, 3);
+    pn.style.transformOrigin = "50% 50%";
+    fxRun(FX_MS.portal, (g, t) => {
+      const open = Math.min(1, t / 0.55), close = t > 1.25 ? Math.min(1, (t - 1.25) / 0.5) : 0;
+      const R = R0 * ease(open) * (1 - close * close);
+      const fade = 1 - close;
+      // the panel is pulled in between 0.5 s and 1.25 s
+      const k = Math.max(0, Math.min(1, (t - 0.5) / 0.75));
+      pn.style.transform = `scale(${1 - 0.98 * k * k}) rotate(${k * k * 240}deg)`;
+      pn.style.opacity = String(1 - Math.max(0, k - 0.7) / 0.3);
+      if (R > 2) {
+        const gr = g.createRadialGradient(cx, cy, R * 0.7, cx, cy, R * 1.25);
+        gr.addColorStop(0, "rgba(255,140,30,0)"); gr.addColorStop(0.55, `rgba(255,140,30,${0.5 * fade})`); gr.addColorStop(1, "rgba(255,90,0,0)");
+        g.fillStyle = gr; g.beginPath(); g.arc(cx, cy, R * 1.25, 0, 6.283); g.fill();
+        g.lineCap = "round";
+        for (const s of sparks) {
+          const a = s.a + s.w * t, a2 = a - s.w * 0.05, rr = R + s.off;
+          g.strokeStyle = s.c; g.globalAlpha = fade * 0.9; g.lineWidth = 2.2;
+          g.beginPath(); g.moveTo(cx + Math.cos(a2) * rr, cy + Math.sin(a2) * rr); g.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr); g.stroke();
+        }
+        g.globalAlpha = 1;
+        if (fade > 0.1) for (let i = 0; i < 6; i++) {            // embers flying off the ring
+          const a = rnd(0, 6.283); embers.push({ x: cx + Math.cos(a) * R, y: cy + Math.sin(a) * R, vx: -Math.sin(a) * rnd(80, 260) + Math.cos(a) * rnd(-40, 80), vy: Math.cos(a) * rnd(80, 260) + Math.sin(a) * rnd(-40, 80), l: rnd(0.4, 0.9), b: t });
+        }
+      }
+      for (let i = embers.length - 1; i >= 0; i--) {
+        const e = embers[i], dt = t - e.b; if (dt > e.l) { embers.splice(i, 1); continue; }
+        g.globalAlpha = 1 - dt / e.l; g.fillStyle = "#ffb347"; g.fillRect(e.x + e.vx * dt, e.y + e.vy * dt, 2.5, 2.5);
+      }
+      g.globalAlpha = 1;
+    });
+  }
+
+  function exitSuit(pn, r) {                                   // a touch on the chest, nano armour spreads over, and it flies away
+    const cx = r.left + r.width / 2, cy = r.top + Math.min(r.height * 0.22, 160), diag = Math.hypot(r.width, r.height);
+    const HEX = 24, cells = [];
+    for (let row = 0, y = r.top; y < r.bottom + HEX; row++, y += HEX * 0.87)
+      for (let x = r.left + (row % 2 ? HEX / 2 : 0); x < r.right + HEX; x += HEX) {
+        const d = Math.hypot(x - cx, y - cy);
+        cells.push({ x, y, at: 0.3 + (d / diag) * 0.9 + Math.random() * 0.12, gold: Math.random() < 0.35 });
+      }
+    const flames = [];
+    const hex = (g, x, y, s) => { g.beginPath(); for (let i = 0; i < 6; i++) { const a = Math.PI / 3 * i + Math.PI / 6; g.lineTo(x + Math.cos(a) * s, y + Math.sin(a) * s); } g.closePath(); };
+    pn.style.transformOrigin = "50% 50%";
+    fxRun(FX_MS.suit, (g, t) => {
+      const fly = Math.max(0, (t - 1.35) / 0.85);
+      const off = -(fly * fly) * (innerHeight + r.bottom + 300);
+      pn.style.transform = `translateY(${off}px)`;          // straight up, so the armour and the panel stay together
+      // 1. the chest lights up
+      if (t < 1.4) {
+        const pulse = 1 + Math.sin(t * 22) * 0.12, rad = Math.min(1, t / 0.4) * 46 * pulse;
+        const gr = g.createRadialGradient(cx, cy, 0, cx, cy, rad * 2.2);
+        gr.addColorStop(0, "rgba(255,255,255,0.95)"); gr.addColorStop(0.25, "rgba(120,210,255,0.9)"); gr.addColorStop(1, "rgba(60,140,255,0)");
+        g.fillStyle = gr; g.beginPath(); g.arc(cx, cy, rad * 2.2, 0, 6.283); g.fill();
+      }
+      // 2. the nano plates spread out from the chest, and move with the panel when it flies
+      g.save(); g.beginPath(); g.rect(r.left, r.top + off, r.width, r.height); g.translate(0, 0); g.clip();
+      g.translate(0, off);
+      for (const c of cells) {
+        const k = Math.min(1, (t - c.at) / 0.16); if (k <= 0) continue;
+        const s = HEX * 0.56 * (0.4 + 0.6 * k);
+        hex(g, c.x, c.y, s);
+        const gr = g.createLinearGradient(c.x - s, c.y - s, c.x + s, c.y + s);
+        if (c.gold) { gr.addColorStop(0, "#ffe27a"); gr.addColorStop(1, "#b8860b"); } else { gr.addColorStop(0, "#e23b3b"); gr.addColorStop(1, "#7a0f16"); }
+        g.globalAlpha = 0.92 * k; g.fillStyle = gr; g.fill();
+        g.globalAlpha = 0.9 * k; g.strokeStyle = "#7fe3ff"; g.lineWidth = 1; g.stroke();
+      }
+      g.restore(); g.globalAlpha = 1;
+      // 3. thrust flames under the panel while it flies
+      if (fly > 0) for (let i = 0; i < 14; i++)
+        flames.push({ x: r.left + r.width * rnd(0.3, 0.7), y: r.bottom + off, vx: rnd(-40, 40), vy: rnd(120, 420), l: rnd(0.25, 0.6), b: t, c: ["#ffffff", "#9fe3ff", "#ffb347"][(Math.random() * 3) | 0] });
+      for (let i = flames.length - 1; i >= 0; i--) {
+        const f = flames[i], dt = t - f.b; if (dt > f.l) { flames.splice(i, 1); continue; }
+        g.globalAlpha = 1 - dt / f.l; g.fillStyle = f.c; const sz = 6 * (1 - dt / f.l) + 1;
+        g.fillRect(f.x + f.vx * dt, f.y + f.vy * dt, sz, sz);
+      }
+      g.globalAlpha = 1;
+      pn.style.opacity = fly > 0.8 ? String(Math.max(0, 1 - (fly - 0.8) / 0.2)) : "1";
+    });
+  }
+
+  function playExit(kind) {
+    fxCancel();
+    const pn = $("panel"), r = pn.getBoundingClientRect();
+    if (!r.width) return;
+    if (kind === "snap") exitSnap(pn, r); else if (kind === "portal") exitPortal(pn, r); else exitSuit(pn, r);
+  }
+
   let dustRaf = 0;
   function dust(from, to, ms) {                                // moves the dust filter's strength from one value to another
     const m = $("dmap");
@@ -184,16 +347,17 @@
     $("mathMode").value = S.mathMode;
     const pn = $("panel");
     const FX = { mix: ["portal", "snap"], portal: ["portal", "portal"], snap: ["snap", "snap"], suit: ["suit", "suit"], simple: ["slide", "slide"] };
-    const OUT_MS = { slide: 230, portal: 640, snap: 1150, suit: 640 };
+    const OUT_MS = { slide: 230, portal: FX_MS.portal + 60, snap: FX_MS.snap + 60, suit: FX_MS.suit + 60 };
     const [fxIn, fxOut] = FX[S.fx] || FX.mix;
     const isOpen = pn.classList.contains("open");
     if (S.open && !isOpen) {
+      fxCancel();
       pn.className = "panel open in-" + fxIn;
       if (fxIn === "snap") dust(320, 0, 900);                 // the dust comes together
     } else if (!S.open && isOpen) {                            // closing: play the exit first, then hide
       pn.className = "panel closing out-" + fxOut;
-      if (fxOut === "snap") dust(0, 320, 1050);                // it crumbles to dust
-      setTimeout(() => { if (pn.classList.contains("closing")) pn.className = "panel"; }, OUT_MS[fxOut] || 230);
+      if (fxOut !== "slide") playExit(fxOut);                  // the full-screen show
+      setTimeout(() => { if (pn.classList.contains("closing")) { pn.className = "panel"; fxCancel(); } }, OUT_MS[fxOut] || 230);
     }
     for (const t of ["tr", "ma"]) { $("t_" + t).classList.toggle("on", S.tab === t); $("b_" + t).classList.toggle("on", S.tab === t); }
     const cap = $("cap");
