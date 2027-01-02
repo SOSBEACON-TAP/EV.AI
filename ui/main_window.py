@@ -147,8 +147,8 @@ class MainWindow(QMainWindow):
         self._portal = None
         self._portal_hotkey = GlobalHotkey(self._open_portal, hotkey_id=0x5650, vk=0x20)
         if user_prefs.get("global_hotkey"):
-            self._hotkey.enable()
-            self._portal_hotkey.enable()
+            self._hotkey.enable_retry()
+            self._portal_hotkey.enable_retry()
         if user_prefs.get("auto_check_updates") and settings.UPDATE_CHECK_URL:
             from ui.update_flow import StartupCheck
             self._startup_update_check = StartupCheck(self._on_update_available, self)
@@ -711,7 +711,8 @@ class MainWindow(QMainWindow):
 
     def _set_global_hotkey(self, enabled: bool) -> bool:
         if enabled:
-            return self._hotkey.enable()
+            self._hotkey.enable_retry()
+            return True
         self._hotkey.disable()
         try:
             self._hack.stop()

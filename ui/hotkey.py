@@ -9,7 +9,7 @@ combination, registration quietly fails and EV simply has no hotkey.
 
 import sys
 
-from PySide6.QtCore import QAbstractNativeEventFilter
+from PySide6.QtCore import QAbstractNativeEventFilter, QTimer
 from PySide6.QtWidgets import QApplication
 
 _MOD_ALT, _MOD_CONTROL, _MOD_NOREPEAT = 0x0001, 0x0002, 0x4000
@@ -28,6 +28,7 @@ class GlobalHotkey(QAbstractNativeEventFilter):
         self._id = hotkey_id
         self._vk = vk
         self._mods = modifiers
+        self._want = False          # wanted on: keep trying while another copy (for example the one being restarted) still holds the key
 
     def enable(self) -> bool:
         if sys.platform != "win32" or self._registered:
@@ -43,7 +44,16 @@ class GlobalHotkey(QAbstractNativeEventFilter):
             self._registered = True
         return self._registered
 
+    def enable_retry(self, tries: int = 40, every_ms: int = 1500) -> None:
+        """Turn the hotkey on; when Windows says it is taken (often the old copy of EV during a restart or update that has not
+        quite exited yet) try again every 1.5 s for a minute instead of giving up for good."""
+        self._want = True
+        if self.enable() or tries <= 0:
+            return
+        QTimer.singleShot(every_ms, lambda: self._want and self.enable_retry(tries - 1, every_ms))
+
     def disable(self) -> None:
+        self._want = False
         if not self._registered:
             return
         try:

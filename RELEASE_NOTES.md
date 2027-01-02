@@ -5,6 +5,9 @@ NEW
 - When you press Leave call in Google Meet, YOUR video tile now plays an effect before the call ends: you turn to dust (Snap), step through an orange portal (Portal), or nano armour covers you and you fly away (Suit up). Choose it in the Meet panel under "When I leave the meeting" (or Nothing).
 - The Meet panel's Snap, Portal and Suit up effects now play over the whole screen when it closes: Snap turns the panel to dust, Portal opens an orange ring it spins into, Suit up covers it in nano-tech armour and it flies away.
 
+FIXED
+- Ctrl+Alt+E (and Ctrl+Alt+Space) could stay dead after EV restarted or updated, because the old copy still held the keys for a moment. EV now keeps trying for a minute until it gets them.
+
 CHANGED
 - The free AI server now takes up to five Groq keys (GROQ_API_KEY and GROQ_API_KEY_2 to _5). Redeploy relay/ai_proxy/index.ts and add the new secrets to use them.
 - Closing the EV window now always hides it to the system tray. The "Minimize to the system tray when closed" setting is gone. Quit from the tray menu.
