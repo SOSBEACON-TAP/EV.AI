@@ -37,7 +37,7 @@ Sign in to EV, open Settings > YOUR EV ACCOUNT > AI provider & API key, choose *
 
 ## Optional backup: Google Gemini (free tier)
 
-Create a key in Google AI Studio and add it as the Edge Function secret `GEMINI_API_KEY`. When every Groq key is rate-limited
+Create a key in Google AI Studio and add it as the Edge Function secret `GEMINI_API_KEY`. You can add up to two more as `GEMINI_API_KEY_2` and `GEMINI_API_KEY_3`; they are tried in that order when the one before is limited. Keep in mind that Google's free quota is per project and that using several accounts or projects to get around a limit may break Google's terms: use keys you are allowed to use. When every Groq key is rate-limited
 or down, the server sends the same request to Gemini's OpenAI-compatible endpoint instead. Optionally set `EV_AI_GEMINI_MODEL`
 to the model name you want (default `gemini-3.8-flash`; check Google's model list for the current name). Check Google's free-tier
 terms before relying on it: free-tier content may be used to improve their products.

@@ -10,7 +10,7 @@
     "Indonesian", "Turkish"];
   const SPEED = { fast: { settle: 900, gap: 900 }, normal: { settle: 1500, gap: 1800 }, slow: { settle: 2600, gap: 3200 } };
   const DEF = { open: false, tab: "tr", on: false, target: "English", source: "auto", size: 22, pos: "bottom",
-    color: "#ffffff", speed: "normal", showOrig: true, showTrans: true, speak: false, voice: "", rate: 1, volume: 1, mathMode: "steps" };
+    color: "#ffffff", speed: "normal", showOrig: true, showTrans: true, speak: false, voice: "", rate: 1, volume: 1, mathMode: "steps", fx: "mix" };
   let S = { ...DEF };
   const store = {
     load: () => new Promise((r) => { try { chrome.storage.local.get("evMeet", (v) => r((v && v.evMeet) || {})); } catch (e) { r({}); } }),
@@ -41,10 +41,30 @@
       background: rgba(8, 14, 24, .96); color: #dcecff; border: 1px solid #1d4f86; border-radius: 14px; overflow: hidden;
       font: 13px/1.45 "Segoe UI", system-ui, sans-serif; box-shadow: 0 12px 44px rgba(0,0,0,.6); }
     .panel.open, .panel.closing { display: flex; transform-origin: 100% 0; }
-    .panel.open { animation: evin .24s cubic-bezier(.2,.8,.3,1); }
-    .panel.closing { animation: evout .2s ease-in forwards; pointer-events: none; }
+    /* open / close effects: slide (simple), portal (a fiery ring opens), snap (it turns to dust), suit (it assembles with a scan) */
+    .panel.open.in-slide { animation: evin .24s cubic-bezier(.2,.8,.3,1); }
+    .panel.closing.out-slide { animation: evout .2s ease-in forwards; pointer-events: none; }
     @keyframes evin { from { opacity: 0; transform: translateX(28px) scale(.92); } to { opacity: 1; transform: none; } }
     @keyframes evout { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateX(28px) scale(.92); } }
+    .panel::after { content: ""; position: absolute; left: 50%; top: 50%; width: 130%; aspect-ratio: 1; margin: -65% 0 0 -65%; border-radius: 50%; opacity: 0;
+      border: 6px solid #ff9a2e; box-shadow: 0 0 30px 6px #ff8a1e, inset 0 0 30px 6px #ff8a1e; pointer-events: none; }
+    .panel.open.in-portal { animation: portalin .75s cubic-bezier(.2,.7,.2,1); }
+    .panel.open.in-portal::after { animation: ringin .75s ease-out; }
+    .panel.closing.out-portal { animation: portalout .6s ease-in forwards; pointer-events: none; }
+    .panel.closing.out-portal::after { animation: ringout .6s ease-in forwards; }
+    @keyframes portalin { from { clip-path: circle(0% at 50% 50%); } to { clip-path: circle(90% at 50% 50%); } }
+    @keyframes portalout { from { clip-path: circle(90% at 50% 50%); } to { clip-path: circle(0% at 50% 50%); } }
+    @keyframes ringin { 0% { opacity: 1; transform: scale(.05) rotate(0); } 70% { opacity: 1; } 100% { opacity: 0; transform: scale(1.1) rotate(300deg); } }
+    @keyframes ringout { 0% { opacity: 0; transform: scale(1.1) rotate(300deg); } 30% { opacity: 1; } 100% { opacity: 1; transform: scale(.05) rotate(0); } }
+    .panel.closing.out-snap { pointer-events: none; filter: url(#evdust); animation: snapout 1.1s ease-in forwards; }
+    .panel.open.in-snap { filter: url(#evdust); animation: snapin .9s ease-out; }
+    @keyframes snapout { from { opacity: 1; transform: none; } 60% { opacity: .7; } to { opacity: 0; transform: translate(60px, -40px) rotate(4deg); } }
+    @keyframes snapin { from { opacity: 0; transform: translate(60px, -40px) rotate(4deg); } 40% { opacity: .7; } to { opacity: 1; transform: none; } }
+    .panel.open.in-suit { animation: suitin .8s cubic-bezier(.3,.6,.2,1); }
+    .panel.closing.out-suit { animation: suitout .6s ease-in forwards; pointer-events: none; }
+    @keyframes suitin { 0% { clip-path: inset(0 0 100% 0); box-shadow: 0 0 0 #4da3ff; filter: brightness(2.2); } 60% { filter: brightness(1.6); box-shadow: 0 0 60px 8px #4da3ff; }
+      100% { clip-path: inset(0); filter: none; box-shadow: 0 12px 44px rgba(0,0,0,.6); } }
+    @keyframes suitout { 0% { clip-path: inset(0); filter: brightness(1.6); box-shadow: 0 0 50px 6px #4da3ff; } 100% { clip-path: inset(100% 0 0 0); filter: brightness(2.4); box-shadow: 0 0 0 #4da3ff; } }
     .head { display: flex; align-items: center; gap: 8px; padding: 9px 12px; background: #0d1c30; cursor: move; user-select: none; }
     .head b { letter-spacing: 3px; color: #4da3ff; font-size: 13px; flex: 1; }
     .x { all: unset; cursor: pointer; color: #8fb8c8; padding: 0 6px; font-size: 16px; }
@@ -79,6 +99,7 @@
     .why { color: #8fb8c8; margin-left: 10px; }
     details summary { cursor: pointer; color: #4da3ff; }
   </style>
+  <svg width="0" height="0" style="position:absolute"><filter id="evdust" x="-30%" y="-30%" width="160%" height="160%"><feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="2" seed="7" result="n"/><feDisplacementMap id="dmap" in="SourceGraphic" in2="n" scale="0"/></filter></svg>
   <button class="pill" id="pill" title="EV Meet: translate captions, solve maths">EV MEET</button>
   <div class="panel" id="panel">
     <div class="head" id="head"><b>EV MEET</b><button class="x" id="min" title="Hide">–</button></div>
@@ -95,6 +116,7 @@
           <label><span class="n">Caption size</span><input type="range" id="size" min="14" max="40"></label>
           <label><span class="n">Caption position</span><select id="pos"><option value="bottom">Bottom</option><option value="top">Top</option></select></label>
           <label><span class="n">Text colour</span><input type="color" id="color"></label>
+          <label><span class="n">Open / close effect</span><select id="fx"><option value="mix">Portal in, Snap out</option><option value="portal">Portal</option><option value="snap">Snap (dust)</option><option value="suit">Suit up</option><option value="simple">Simple slide</option></select></label>
           <label><span class="n">Translation speed</span><select id="speed"><option value="fast">Fast</option><option value="normal">Normal</option><option value="slow">Careful</option></select></label>
           <label><span class="n">Show original text</span><input type="checkbox" id="showOrig"></label>
           <label><span class="n">Show translated text</span><input type="checkbox" id="showTrans"></label>
@@ -142,16 +164,36 @@
       LANGS.forEach((l) => { const o = document.createElement("option"); o.value = l; o.textContent = l; sel.appendChild(o); });
     }
   }
+  let dustRaf = 0;
+  function dust(from, to, ms) {                                // moves the dust filter's strength from one value to another
+    const m = $("dmap");
+    if (!m) return;
+    cancelAnimationFrame(dustRaf);
+    const t0 = performance.now();
+    const step = (t) => {
+      const k = Math.min(1, (t - t0) / ms);
+      m.setAttribute("scale", String(from + (to - from) * k));
+      if (k < 1) dustRaf = requestAnimationFrame(step);
+    };
+    dustRaf = requestAnimationFrame(step);
+  }
   function syncControls() {
     $("target").value = S.target; $("source").value = S.source; $("on").checked = S.on;
-    for (const k of ["size", "color", "rate", "volume", "pos", "speed"]) $(k).value = S[k];
+    for (const k of ["size", "color", "rate", "volume", "pos", "speed", "fx"]) $(k).value = S[k];
     for (const k of ["showOrig", "showTrans", "speak"]) $(k).checked = S[k];
     $("mathMode").value = S.mathMode;
     const pn = $("panel");
-    if (S.open) { pn.classList.remove("closing"); pn.classList.add("open"); }
-    else if (pn.classList.contains("open")) {          // closing: shrink away first, then hide
-      pn.classList.remove("open"); pn.classList.add("closing");
-      setTimeout(() => pn.classList.remove("closing"), 230);
+    const FX = { mix: ["portal", "snap"], portal: ["portal", "portal"], snap: ["snap", "snap"], suit: ["suit", "suit"], simple: ["slide", "slide"] };
+    const OUT_MS = { slide: 230, portal: 640, snap: 1150, suit: 640 };
+    const [fxIn, fxOut] = FX[S.fx] || FX.mix;
+    const isOpen = pn.classList.contains("open");
+    if (S.open && !isOpen) {
+      pn.className = "panel open in-" + fxIn;
+      if (fxIn === "snap") dust(320, 0, 900);                 // the dust comes together
+    } else if (!S.open && isOpen) {                            // closing: play the exit first, then hide
+      pn.className = "panel closing out-" + fxOut;
+      if (fxOut === "snap") dust(0, 320, 1050);                // it crumbles to dust
+      setTimeout(() => { if (pn.classList.contains("closing")) pn.className = "panel"; }, OUT_MS[fxOut] || 230);
     }
     for (const t of ["tr", "ma"]) { $("t_" + t).classList.toggle("on", S.tab === t); $("b_" + t).classList.toggle("on", S.tab === t); }
     const cap = $("cap");
@@ -167,7 +209,7 @@
   });
   for (const [id, key, num] of [["target", "target"], ["source", "source"], ["on", "on"], ["size", "size", 1], ["pos", "pos"],
     ["color", "color"], ["speed", "speed"], ["showOrig", "showOrig"], ["showTrans", "showTrans"], ["speak", "speak"], ["voice", "voice"],
-    ["rate", "rate", 1], ["volume", "volume", 1], ["mathMode", "mathMode"]]) bind(id, key, num);
+    ["rate", "rate", 1], ["volume", "volume", 1], ["mathMode", "mathMode"], ["fx", "fx"]]) bind(id, key, num);
   $("pill").onclick = () => { S.open = !S.open; change(); };
   $("min").onclick = () => { S.open = false; change(); };
   $("t_tr").onclick = () => { S.tab = "tr"; change(); };

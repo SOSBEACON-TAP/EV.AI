@@ -3,7 +3,8 @@ EV AI 1.0.79 (build 119)
 FIXED
 - App Insights would not open once it had any website data (a name clash made its refresh crash). It opens again.
 - "This request is too big for the AI plan in use (413)" on a tiny request, for example in the Ultron terminal. The AI now retries with a shorter answer when nothing else can be cut, the free AI server does the same and falls back to the backup AI if a key refuses, and the error now shows the reason the service gave.
-- The Meet panel now slides in when it opens and shrinks away when it closes.
+- The Meet panel now has open / close effects, picked in its settings (Open / close effect): Portal (a fiery ring opens the panel), Snap (it crumbles to dust and comes back together), Suit up (it scans in and out), Portal in with Snap out (the default), or a simple slide.
+- The free AI server can use up to three Gemini backup keys (GEMINI_API_KEY, _2, _3), tried in turn. Redeploy relay/ai_proxy/index.ts to use them.
 - The mode wheel now grows in when it opens and shrinks away when it closes (there was no exit animation).
 
 CHANGED

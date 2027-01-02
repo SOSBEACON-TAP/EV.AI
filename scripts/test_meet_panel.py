@@ -171,15 +171,24 @@ with sync_playwright() as pw:
     page.mouse.up()
     box1 = q("#panel").bounding_box()
     ok(abs(box1["x"] - box0["x"]) > 100 and box1["y"] > box0["y"] + 50, (box0, box1))
-    # closing plays an exit animation, then the panel is really gone; opening again works
-    q("#min").click()
-    page.wait_for_timeout(60)
-    ok(q("#panel").is_visible(), "still on screen while it shrinks away")
-    page.wait_for_timeout(500)
-    ok(not q("#panel").is_visible(), "gone after the exit animation")
-    q("#pill").click()
-    page.wait_for_timeout(300)
-    ok(q("#panel").is_visible(), "opens again")
+    # every open / close effect: the panel stays while the effect plays, then is really gone; opening again works
+    q("#t_tr").click()                       # the effect setting lives on the translator tab
+    for fx, ms in (("simple", 260), ("portal", 700), ("snap", 1200), ("suit", 700), ("mix", 1200)):
+        q("#fx").select_option(fx)
+        q("#min").click()
+        page.wait_for_timeout(50)
+        ok(q("#panel").is_visible(), fx + ": still on screen while the exit plays")
+        if fx in ("portal", "snap", "suit"):
+            page.screenshot(path=f"/tmp/meet_fx_{fx}_out.png")
+        page.wait_for_timeout(ms)
+        ok(not q("#panel").is_visible(), fx + ": gone after the exit")
+        q("#pill").click()
+        page.wait_for_timeout(120)
+        if fx in ("portal", "snap", "suit"):
+            page.screenshot(path=f"/tmp/meet_fx_{fx}_in.png")
+        page.wait_for_timeout(1000)
+        ok(q("#panel").is_visible(), fx + ": opens again")
+    ok(page.evaluate("document.getElementById('ev-meet-host').shadowRoot.getElementById('dmap').getAttribute('scale')") in ("0", "320"), "dust filter settled")
 
     # a new page load never starts with consent already ticked
     page.evaluate("() => { window.chrome.storage.local.get = (k, cb) => cb({ evMeet: { consent: true, on: true } }); }")

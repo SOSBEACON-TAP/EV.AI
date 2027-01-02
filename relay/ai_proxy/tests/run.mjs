@@ -40,6 +40,11 @@ assert.deepEqual(globalThis.calls, ["g1", "g2"]);
 call = await load({ ...base, GEMINI_API_KEY: "gem" }, (u, o) => u.includes("groq") ? { tag: "groq:" + groqKey(o), status: 429, body: "{}" } : { tag: "gemini", status: 200, body: '{"ok":1}' });
 let r = await call(chat); assert.equal(r.status, 200); assert.deepEqual(globalThis.calls, ["groq:g1", "groq:g2", "gemini"]);
 
+// 3b. three Gemini keys are tried in turn
+call = await load({ ...base, GEMINI_API_KEY: "a", GEMINI_API_KEY_2: "b", GEMINI_API_KEY_3: "c" },
+  (u, o) => u.includes("groq") ? { tag: "groq", status: 429, body: "{}" } : { tag: "gem:" + groqKey(o), status: groqKey(o) === "c" ? 200 : 429, body: "{}" });
+r = await call(chat); assert.equal(r.status, 200); assert.deepEqual(globalThis.calls.slice(-3), ["gem:a", "gem:b", "gem:c"]);
+
 // 4. the last-resort service is used only after everything else fails
 call = await load({ ...base, EXTRA_AI_URL: "https://extra.example/v1/chat/completions", EXTRA_AI_KEY: "k", EXTRA_AI_MODEL: "m" },
   (u) => u.includes("groq") ? { tag: "groq", status: 429, body: "{}" } : { tag: "extra", status: 200, body: "{}" });

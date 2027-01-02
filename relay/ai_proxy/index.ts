@@ -23,7 +23,9 @@ const KEYS = ["GROQ_API_KEY", "GROQ_API_KEY_2", "GROQ_API_KEY_3", "GROQ_API_KEY_
 // Optional backup: when every Groq key is limited or down, the request goes to Google's Gemini (free tier) instead.
 // Set the secret GEMINI_API_KEY (and optionally EV_AI_GEMINI_MODEL, e.g. a current "gemini-...-flash" model name).
 const GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions";
-const GEMINI_KEY = (Deno.env.get("GEMINI_API_KEY") ?? "").trim();
+// Up to three Gemini keys (GEMINI_API_KEY, GEMINI_API_KEY_2, GEMINI_API_KEY_3), tried in turn when the one before is limited.
+const GEMINI_KEYS = ["GEMINI_API_KEY", "GEMINI_API_KEY_2", "GEMINI_API_KEY_3"].map((n) => (Deno.env.get(n) ?? "").trim()).filter(Boolean);
+const geminiResting = new Map<number, number>();
 const GEMINI_MODEL = (Deno.env.get("EV_AI_GEMINI_MODEL") ?? "gemini-3.8-flash").trim();
 // Optional last resort (after Groq and Gemini): any OpenAI-compatible service. Secrets: EXTRA_AI_URL (the full
 // .../chat/completions address), EXTRA_AI_KEY, EXTRA_AI_MODEL. Only used when the others have all failed.
@@ -129,16 +131,21 @@ Deno.serve(async (req) => {
     }
     return new Response(await up.text(), { status: up.status, headers: { "content-type": "application/json" } });
   }
-  if (GEMINI_KEY) {
-    try {
-      const gp = JSON.stringify({ ...out, model: GEMINI_MODEL });
-      const up = await fetch(GEMINI_URL, {
-        method: "POST",
-        headers: { "content-type": "application/json", authorization: `Bearer ${GEMINI_KEY}` },
-        body: gp,
-      });
-      if (up.ok) return new Response(await up.text(), { status: 200, headers: { "content-type": "application/json" } });
-    } catch { /* fall through to the Groq answer below */ }
+  if (GEMINI_KEYS.length) {
+    const gp = JSON.stringify({ ...out, model: GEMINI_MODEL });
+    for (let i = 0; i < GEMINI_KEYS.length; i++) {
+      if ((geminiResting.get(i) ?? 0) > Date.now() && i < GEMINI_KEYS.length - 1) continue;
+      try {
+        const up = await fetch(GEMINI_URL, {
+          method: "POST",
+          headers: { "content-type": "application/json", authorization: `Bearer ${GEMINI_KEYS[i]}` },
+          body: gp,
+        });
+        if (up.ok) return new Response(await up.text(), { status: 200, headers: { "content-type": "application/json" } });
+        if (up.status === 429) geminiResting.set(i, Date.now() + 60_000);
+        else if (up.status === 401 || up.status === 403) geminiResting.set(i, Date.now() + 600_000);
+      } catch { /* try the next Gemini key */ }
+    }
   }
   if (EXTRA_URL.startsWith("https://") && EXTRA_KEY && EXTRA_MODEL) {
     try {
