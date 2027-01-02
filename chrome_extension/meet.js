@@ -103,7 +103,7 @@
   <button class="pill" id="pill" title="EV Meet: translate captions, solve maths">EV MEET</button>
   <div class="panel" id="panel">
     <div class="head" id="head"><b>EV MEET</b><button class="x" id="min" title="Hide">–</button></div>
-    <div class="tabs"><button class="tab on" id="t_tr">Translator</button><button class="tab" id="t_ma">Math Solver</button></div>
+    <div class="tabs"><button class="tab on" id="t_tr">Translator</button><button class="tab" id="t_ma">Math Solver</button><button class="tab" id="t_fx">Exiting visuals</button></div>
 
     <div class="body on" id="b_tr">
       <label><span class="n">Translate into</span><select id="target"></select></label>
@@ -117,8 +117,6 @@
           <label><span class="n">Caption size</span><input type="range" id="size" min="14" max="40"></label>
           <label><span class="n">Caption position</span><select id="pos"><option value="bottom">Bottom</option><option value="top">Top</option></select></label>
           <label><span class="n">Text colour</span><input type="color" id="color"></label>
-          <label><span class="n">Open / close effect</span><select id="fx"><option value="mix">Portal in, Snap out</option><option value="portal">Portal</option><option value="snap">Snap (dust)</option><option value="suit">Suit up</option><option value="simple">Simple slide</option></select></label>
-          <label><span class="n">When I leave the meeting</span><select id="leavefx"><option value="snap">Snap: I turn to dust</option><option value="portal">Portal: I step through</option><option value="suit">Suit up: I fly away</option><option value="off">Nothing</option></select></label>
           <label><span class="n">Translation speed</span><select id="speed"><option value="fast">Fast</option><option value="normal">Normal</option><option value="slow">Careful</option></select></label>
           <label><span class="n">Show original text</span><input type="checkbox" id="showOrig"></label>
           <label><span class="n">Show translated text</span><input type="checkbox" id="showTrans"></label>
@@ -131,6 +129,14 @@
       <div class="row"><input type="text" id="manual" placeholder="Or type / paste a line to translate" style="flex:1;min-width:0"><button class="b" id="manualGo">Translate</button></div>
       <div class="row"><b>History</b><span class="meta" id="count"></span><span style="flex:1"></span><button class="b" id="copyAll">Copy</button><button class="b" id="clear">Clear</button></div>
       <div class="hist" id="hist"></div>
+    </div>
+
+    <div class="body" id="b_fx">
+      <div class="note">What happens on screen when you leave, and when this panel opens and closes.</div>
+      <label><span class="n">When I leave the meeting</span><select id="leavefx"><option value="snap">Snap: I turn to dust</option><option value="portal">Portal: I step through</option><option value="suit">Suit up: nano armour, I fly away</option><option value="off">Nothing</option></select></label>
+      <div class="row"><button class="b" id="try_snap">Try Snap</button><button class="b" id="try_portal">Try Portal</button><button class="b" id="try_suit">Try Suit</button></div>
+      <div class="note" id="fxnote">"Try" plays the effect on your own video tile (or the middle of the screen) without leaving the meeting.</div>
+      <label><span class="n">Panel open / close effect</span><select id="fx"><option value="mix">Portal in, Snap out</option><option value="portal">Portal</option><option value="snap">Snap (dust)</option><option value="suit">Suit up</option><option value="simple">Simple slide</option></select></label>
     </div>
 
     <div class="body" id="b_ma">
@@ -242,40 +248,47 @@
     });
   }
 
-  function exitPortal(pn, r) {                                 // an orange ring opens, the panel is pulled through, the ring closes
+  function exitPortal(pn, r) {                                 // a ring of orange sparks opens, the target is pulled through, the ring closes
     const cx = r.left + r.width / 2, cy = r.top + r.height / 2, R0 = Math.min(Math.max(r.width, r.height) * 0.5, 300);
-    const sparks = Array.from({ length: 260 }, () => ({ a: rnd(0, 6.283), w: rnd(1.5, 3.2) * (Math.random() < 0.5 ? -1 : 1), off: rnd(-7, 7), c: ["#ffb347", "#ff8a1e", "#ff5a00", "#fff3c0"][(Math.random() * 4) | 0] }));
-    const embers = [];
+    const N = 520, sparks = [];
+    for (let i = 0; i < N; i++) {
+      const out = Math.pow(Math.random(), 1.8);                 // most sparks hug the rim, a few fly far out
+      sparks.push({ a: rnd(0, 6.283), w: rnd(1.6, 3.4), off: -6 + out * R0 * 0.55, drift: rnd(0, 26) * out, len: rnd(0.12, 0.7) * (1 - out * 0.5),
+        th: rnd(0.6, 2.1) * (1 - out * 0.5), hot: 1 - out });
+    }
     const ease = (k) => 1 - Math.pow(1 - k, 3);
+    const tint = (hot, al) => hot > 0.8 ? `rgba(255,${235 - (1 - hot) * 200 | 0},${170 - (1 - hot) * 400 | 0},${al})` : `rgba(255,${(150 + hot * 90) | 0},${(20 + hot * 40) | 0},${al})`;
     pn.style.transformOrigin = "50% 50%";
     fxRun(FX_MS.portal, (g, t) => {
       const open = Math.min(1, t / 0.55), close = t > 1.25 ? Math.min(1, (t - 1.25) / 0.5) : 0;
       const R = R0 * ease(open) * (1 - close * close);
       const fade = 1 - close;
-      // the panel is pulled in between 0.5 s and 1.25 s
-      const k = Math.max(0, Math.min(1, (t - 0.5) / 0.75));
+      const k = Math.max(0, Math.min(1, (t - 0.5) / 0.75));   // pulled in between 0.5 s and 1.25 s
       pn.style.transform = `scale(${1 - 0.98 * k * k}) rotate(${k * k * 240}deg)`;
       pn.style.opacity = String(1 - Math.max(0, k - 0.7) / 0.3);
       if (R > 2) {
-        const gr = g.createRadialGradient(cx, cy, R * 0.7, cx, cy, R * 1.25);
-        gr.addColorStop(0, "rgba(255,140,30,0)"); gr.addColorStop(0.55, `rgba(255,140,30,${0.5 * fade})`); gr.addColorStop(1, "rgba(255,90,0,0)");
-        g.fillStyle = gr; g.beginPath(); g.arc(cx, cy, R * 1.25, 0, 6.283); g.fill();
+        g.globalCompositeOperation = "lighter";
+        const halo = g.createRadialGradient(cx, cy, R * 0.85, cx, cy, R * 1.5);                    // the warm glow around the ring
+        halo.addColorStop(0, `rgba(255,120,20,${0.45 * fade})`); halo.addColorStop(1, "rgba(255,70,0,0)");
+        g.fillStyle = halo; g.beginPath(); g.arc(cx, cy, R * 1.5, 0, 6.283); g.fill();
         g.lineCap = "round";
         for (const s of sparks) {
-          const a = s.a + s.w * t, a2 = a - s.w * 0.05, rr = R + s.off;
-          g.strokeStyle = s.c; g.globalAlpha = fade * 0.9; g.lineWidth = 2.2;
-          g.beginPath(); g.moveTo(cx + Math.cos(a2) * rr, cy + Math.sin(a2) * rr); g.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr); g.stroke();
+          const rr = R + s.off + s.drift * t, a = s.a + s.w * t;
+          if (rr < R * 0.82) continue;
+          const sw = 3;                                          // a curved trail, brighter at its head
+          for (let j = 0; j < sw; j++) {
+            const a1 = a - s.len * (j + 1) / sw, a0 = a - s.len * j / sw;
+            g.strokeStyle = tint(s.hot, fade * (1 - j / sw) * 0.95); g.lineWidth = s.th * (1 - j * 0.25);
+            g.beginPath(); g.arc(cx, cy, rr, a1, a0); g.stroke();
+          }
         }
-        g.globalAlpha = 1;
-        if (fade > 0.1) for (let i = 0; i < 6; i++) {            // embers flying off the ring
-          const a = rnd(0, 6.283); embers.push({ x: cx + Math.cos(a) * R, y: cy + Math.sin(a) * R, vx: -Math.sin(a) * rnd(80, 260) + Math.cos(a) * rnd(-40, 80), vy: Math.cos(a) * rnd(80, 260) + Math.sin(a) * rnd(-40, 80), l: rnd(0.4, 0.9), b: t });
-        }
+        const rim = g.createRadialGradient(cx, cy, R * 0.93, cx, cy, R * 1.04);                    // the bright inner rim
+        rim.addColorStop(0, "rgba(255,200,90,0)"); rim.addColorStop(0.5, `rgba(255,235,190,${0.55 * fade})`); rim.addColorStop(1, "rgba(255,120,20,0)");
+        g.fillStyle = rim; g.beginPath(); g.arc(cx, cy, R * 1.04, 0, 6.283); g.fill();
+        g.globalCompositeOperation = "source-over";
+        g.fillStyle = `rgba(2,1,0,${(0.3 + 0.5 * k) * fade * Math.min(1, t / 0.4)})`;                          // the dark hole in the middle
+        g.beginPath(); g.arc(cx, cy, R * 0.9, 0, 6.283); g.fill();
       }
-      for (let i = embers.length - 1; i >= 0; i--) {
-        const e = embers[i], dt = t - e.b; if (dt > e.l) { embers.splice(i, 1); continue; }
-        g.globalAlpha = 1 - dt / e.l; g.fillStyle = "#ffb347"; g.fillRect(e.x + e.vx * dt, e.y + e.vy * dt, 2.5, 2.5);
-      }
-      g.globalAlpha = 1;
     });
   }
 
@@ -344,21 +357,25 @@
     } catch { return null; }
   }
   let leaving = false;
+  function playLeave(kind, done) {                             // the effect on your own video tile (or the middle of the screen)
+    const v = selfVideo();
+    const r = (v || document.body).getBoundingClientRect();
+    const box = v ? r : { left: innerWidth * 0.3, top: innerHeight * 0.2, width: innerWidth * 0.4, height: innerHeight * 0.6, right: innerWidth * 0.7, bottom: innerHeight * 0.8 };
+    fxCancel();
+    const el = v || document.createElement("div"); fxEl = el; fxSaved = el.getAttribute("style");
+    if (kind === "snap") exitSnap(el, box, v ? snapshotVideo(v, r) : null); else if (kind === "portal") exitPortal(el, box); else exitSuit(el, box);
+    setTimeout(() => { fxCancel(); done && done(); }, FX_MS[kind] + 80);
+  }
+  for (const k of ["snap", "portal", "suit"]) $("try_" + k).onclick = () => { if (!leaving) playLeave(k); };
   document.addEventListener("click", (ev) => {
     if (leaving || !ev.isTrusted) return;
     const b = ev.target.closest && ev.target.closest("button, [role=button]");
     if (!b || !/leave (call|meeting)|hang up|end call/i.test((b.getAttribute("aria-label") || "") + " " + (b.getAttribute("data-tooltip") || ""))) return;
     const kind = S.leaveFx;
     if (!FX_MS[kind]) return;                                  // "Nothing": leave at once
-    const v = selfVideo();
-    const r = (v || document.body).getBoundingClientRect();
-    const box = v ? r : { left: innerWidth * 0.3, top: innerHeight * 0.2, width: innerWidth * 0.4, height: innerHeight * 0.6, right: innerWidth * 0.7, bottom: innerHeight * 0.8 };
     ev.preventDefault(); ev.stopImmediatePropagation();
     leaving = true;
-    fxCancel();
-    const el = v || document.createElement("div"); fxEl = el; fxSaved = el.getAttribute("style");
-    if (kind === "snap") exitSnap(el, box, v ? snapshotVideo(v, r) : null); else if (kind === "portal") exitPortal(el, box); else exitSuit(el, box);
-    setTimeout(() => { fxCancel(); b.click(); setTimeout(() => { leaving = false; }, 1500); }, FX_MS[kind] + 80);
+    playLeave(kind, () => { b.click(); setTimeout(() => { leaving = false; }, 1500); });
   }, true);
 
   function playExit(kind) {
@@ -402,7 +419,7 @@
       if (fxOut !== "slide") playExit(fxOut);                  // the full-screen show
       setTimeout(() => { if (pn.classList.contains("closing")) { pn.className = "panel"; fxCancel(); } }, OUT_MS[fxOut] || 230);
     }
-    for (const t of ["tr", "ma"]) { $("t_" + t).classList.toggle("on", S.tab === t); $("b_" + t).classList.toggle("on", S.tab === t); }
+    for (const t of ["tr", "ma", "fx"]) { $("t_" + t).classList.toggle("on", S.tab === t); $("b_" + t).classList.toggle("on", S.tab === t); }
     const cap = $("cap");
     cap.style[S.pos === "top" ? "top" : "bottom"] = S.pos === "top" ? "70px" : "120px";
     cap.style[S.pos === "top" ? "bottom" : "top"] = "auto";
@@ -422,6 +439,7 @@
   $("min").onclick = () => { S.open = false; change(); };
   $("t_tr").onclick = () => { S.tab = "tr"; change(); };
   $("t_ma").onclick = () => { S.tab = "ma"; change(); };
+  $("t_fx").onclick = () => { S.tab = "fx"; change(); };
 
   // drag the panel by its header
   (() => {

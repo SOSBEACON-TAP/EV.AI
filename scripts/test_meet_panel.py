@@ -177,7 +177,7 @@ with sync_playwright() as pw:
     box1 = q("#panel").bounding_box()
     ok(abs(box1["x"] - box0["x"]) > 100 and box1["y"] > box0["y"] + 50, (box0, box1))
     # every open / close effect: the panel stays while the effect plays, then is really gone; opening again works
-    q("#t_tr").click()                       # the effect setting lives on the translator tab
+    q("#t_fx").click()                       # the effect settings have their own tab
     SHOTS = {"portal": (0.4, 0.9, 1.4), "snap": (0.7, 1.3, 1.9), "suit": (0.5, 1.0, 1.7)}
     TOTAL = {"simple": 0.26, "portal": 1.9, "snap": 2.6, "suit": 2.35, "mix": 2.6}
     for fx in ("simple", "portal", "snap", "suit", "mix"):
@@ -231,6 +231,7 @@ with sync_playwright() as pw:
 
 
     # live listening: a fake "This tab + tab audio" share (a tone that starts and stops), no captions involved
+    q("#t_tr").click()
     q("#input").select_option("audio")
     page.evaluate("""() => {
       window.__ctxs = [];
@@ -265,6 +266,17 @@ with sync_playwright() as pw:
     ok(not q("#on").is_checked() and "No audio" in q("#status").inner_text(), "no audio shared: says what to tick")
     ok(page.evaluate("window.__share2.getTracks().every(t => t.readyState === 'ended')"), "a useless share is closed")
     q("#input").select_option("captions")
+
+    # the "Exiting visuals" tab: Try plays the effect without leaving
+    q("#t_fx").click()
+    ok(q("#leavefx").is_visible() and q("#fx").is_visible() and q("#try_portal").is_visible(), "the Exiting visuals tab shows both settings and the Try buttons")
+    left = page.evaluate("window.__left")
+    q("#try_portal").click(); page.wait_for_timeout(700)
+    ok(page.evaluate("document.getElementById('ev-meet-host').shadowRoot.getElementById('fxc').style.display === 'block'"), "Try plays the effect")
+    page.screenshot(path="/tmp/meet_try_portal.png")
+    page.wait_for_timeout(1700)
+    ok(page.evaluate("window.__left") == left, "Try never leaves the meeting")
+    ok(page.evaluate("document.getElementById('selfv').style.transform") == "scaleX(-1)", "Try puts the video tile back")
 
     # a new page load never starts with consent already ticked
     page.evaluate("() => { window.chrome.storage.local.get = (k, cb) => cb({ evMeet: { consent: true, on: true } }); }")

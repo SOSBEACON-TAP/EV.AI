@@ -1,3 +1,11 @@
+EV AI 1.0.82 (build 122)
+
+NEW
+- The Meet panel has a new tab, "Exiting visuals": pick what happens when you leave the meeting (Snap, Portal, Suit up or Nothing), try each one without leaving, and pick the panel's own open / close effect. These two settings moved here from the caption settings.
+
+CHANGED
+- The Portal looks different: a ring of orange sparks with long curved trails streaming around a dark centre, with a glowing rim.
+
 EV AI 1.0.81 (build 121)
 
 NEW
