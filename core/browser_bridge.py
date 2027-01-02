@@ -32,6 +32,7 @@ from urllib.parse import quote_plus
 PORT = 47615
 HOST = "127.0.0.1"
 MAX_BODY = 600_000            # ~600 KB of page text at most
+MEET_BODY = 1_300_000         # the Meet panel: text, or a few seconds of audio (base64)
 MAX_IMAGE_BODY = 7_500_000    # a picture sent for reading (base64 text), about 5 MB of image
 IMAGE_MIMES = {"image/png", "image/jpeg", "image/webp", "image/gif"}
 CONNECTED_WITHIN_S = 45       # extension counts as connected if it polled this recently
@@ -227,7 +228,7 @@ class Bridge:
 
             def _body(self) -> dict:
                 n = int(self.headers.get("Content-Length") or 0)
-                if n > (MAX_IMAGE_BODY if self.path == "/image" else MAX_BODY):
+                if n > (MAX_IMAGE_BODY if self.path == "/image" else MEET_BODY if self.path == "/meet" else MAX_BODY):
                     raise ValueError("too large")
                 return json.loads(self.rfile.read(n) or b"{}")
 
@@ -297,7 +298,7 @@ class Bridge:
                     return
                 if self.path == "/meet":                          # the Meet panel: translate a caption line / solve a maths question
                     kind = str(data.get("kind", ""))
-                    if bridge.tool_fn is None or kind not in ("translate", "math"):
+                    if bridge.tool_fn is None or kind not in ("translate", "math", "listen"):
                         return self._send(400, {"error": "bad request"})
                     try:
                         return self._send(200, bridge.tool_fn(kind, data))

@@ -361,7 +361,8 @@ async function meetEV(payload) {
   try {
     const r = await fetch(BASE + "/meet", { method: "POST", headers: { "Content-Type": "application/json", "X-EV-Token": t },
       body: JSON.stringify({ kind: String(p.kind || ""), text: String(p.text || "").slice(0, 900), question: String(p.question || "").slice(0, 3000),
-        target: String(p.target || "English"), source: String(p.source || "auto"), mode: String(p.mode || "steps") }), signal: AbortSignal.timeout(120000) });
+        target: String(p.target || "English"), source: String(p.source || "auto"), mode: String(p.mode || "steps"),
+        audio: p.kind === "listen" ? String(p.audio || "").slice(0, 1200000) : undefined, mime: String(p.mime || "") }), signal: AbortSignal.timeout(120000) });
     if (r.status === 401) { await chrome.storage.local.remove("token"); return { error: "Pairing expired. Pair EV AI again from the toolbar icon." }; }
     return await r.json();
   } catch (e) { return { error: "Couldn't reach EV AI. Is it running?" }; }

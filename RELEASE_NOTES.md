@@ -1,3 +1,9 @@
+EV AI 1.0.81 (build 121)
+
+NEW
+- Live translation in the Meet panel can now LISTEN to the meeting: it understands what people say (any language Whisper knows, including Tamil and Hindi) and translates it, instead of reading Meet's captions. Switch Live translation on, choose "This tab" and tick "Also share tab audio" in Chrome's share box. The old caption mode is still there under "Translate from". Short pieces of audio go to EV, then to the free AI server's speech service; nothing is saved. Other people in the meeting are not told automatically.
+- The free AI server has a speech-to-text route with its own daily allowance (default 2000 short pieces per signed-in person, 150 without an account). Redeploy relay/ai_proxy/index.ts to use it.
+
 EV AI 1.0.80 (build 120)
 
 NEW

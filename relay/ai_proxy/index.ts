@@ -33,6 +33,14 @@ const EXTRA_URL = (Deno.env.get("EXTRA_AI_URL") ?? "").trim();
 const EXTRA_KEY = (Deno.env.get("EXTRA_AI_KEY") ?? "").trim();
 const EXTRA_MODEL = (Deno.env.get("EXTRA_AI_MODEL") ?? "").trim();
 const resting = new Map<number, number>();
+// Speech to text (the Meet panel's live translation): short audio pieces go to Groq's Whisper. Counted apart from chat messages.
+const STT_URL = "https://api.groq.com/openai/v1/audio/transcriptions";
+const STT_MODEL = (Deno.env.get("EV_STT_MODEL") ?? "whisper-large-v3-turbo").trim();
+const STT_DAILY = parseInt(Deno.env.get("EV_STT_DAILY_LIMIT") ?? "2000");     // pieces of ~5 s: about 2.7 hours a day
+const STT_ANON = parseInt(Deno.env.get("EV_STT_ANON_LIMIT") ?? "150");
+const STT_MINUTE = parseInt(Deno.env.get("EV_STT_MINUTE_LIMIT") ?? "24");
+const MAX_AUDIO = 1_000_000; // bytes
+const recentAudio = new Map<string, number[]>();
 let turn = 0;
 const MAX_BODY = 1_500_000; // bytes (screenshots for Observe mode travel as images)
 
@@ -45,24 +53,71 @@ const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 const err = (status: number, message: string) => json(status, { error: { message } });
 
+async function transcribe(req: Request, uid: string, anon: boolean): Promise<Response> {
+  let form: FormData;
+  try { form = await req.formData(); } catch { return err(400, "Bad audio upload."); }
+  const file = form.get("file");
+  if (!(file instanceof File) || file.size < 800) return err(400, "No audio.");
+  if (file.size > MAX_AUDIO) return err(413, "Audio piece too big.");
+  const now = Date.now();
+  const hits = (recentAudio.get(uid) ?? []).filter((t) => now - t < 60_000);
+  if (hits.length >= STT_MINUTE) return err(429, "Too much audio in a minute. Wait a moment.");
+  hits.push(now);
+  recentAudio.set(uid, hits);
+  const { data: used, error: qe } = await admin.rpc("ev_ai_take", { uid: "stt:" + uid, daily_limit: anon ? STT_ANON : STT_DAILY });
+  if (qe) return err(500, "The usage counter is not set up (run schema.sql).");
+  if (used === -1) return err(429, "You used today's free live-translation time. It resets at midnight UTC.");
+  if (KEYS.length === 0) return err(500, "The free AI is not set up on the server (no GROQ_API_KEY secret).");
+  const out = new FormData();
+  out.set("file", file, "audio.webm");
+  out.set("model", STT_MODEL);
+  out.set("response_format", "verbose_json");
+  out.set("temperature", "0");
+  const lang = String(form.get("language") ?? "");
+  if (/^[a-z]{2,3}$/.test(lang)) out.set("language", lang);
+  const prompt = String(form.get("prompt") ?? "").slice(0, 200);
+  if (prompt) out.set("prompt", prompt);
+  const first = 3 % KEYS.length;                                    // the maths / translation lane
+  let last: Response | null = null;
+  for (let i = 0; i < KEYS.length; i++) {
+    const k = (first + i) % KEYS.length;
+    if ((resting.get(k) ?? 0) > Date.now() && i < KEYS.length - 1) continue;
+    let up: Response;
+    try { up = await fetch(STT_URL, { method: "POST", headers: { authorization: `Bearer ${KEYS[k]}` }, body: out }); } catch { continue; }
+    if (up.status === 429 || up.status === 401 || up.status === 403 || up.status >= 500) {
+      if (up.status === 429) resting.set(k, Date.now() + 30_000);
+      if (up.status === 401 || up.status === 403) resting.set(k, Date.now() + 600_000);
+      last = up;
+      continue;
+    }
+    return new Response(await up.text(), { status: up.status, headers: { "content-type": "application/json" } });
+  }
+  if (last && (last.status === 401 || last.status === 403)) return err(502, "The free AI is being set up on the server. Try again later.");
+  return err(last?.status === 429 ? 429 : 502, last?.status === 429 ? "The speech service is busy. Try again in a moment." : "The speech service could not be reached.");
+}
+
 Deno.serve(async (req) => {
   const path = new URL(req.url).pathname;
-  if (req.method !== "POST" || !path.endsWith("/chat/completions")) return err(404, "Not found");
+  const isAudio = path.endsWith("/audio/transcriptions");
+  if (req.method !== "POST" || !(isAudio || path.endsWith("/chat/completions"))) return err(404, "Not found");
 
   // 1. who is asking? A signed-in EV user gets their own daily limit. Without a cloud account the app sends the
   //    project's public key instead and gets a smaller limit that is counted per internet address.
   const token = (req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "");
   if (!token) return err(401, "Missing credentials.");
-  let uid: string, limit = DAILY;
+  let uid: string, limit = DAILY, anon = false;
   if (PUBLISHABLE && token === PUBLISHABLE) {
     const ip = (req.headers.get("x-forwarded-for") ?? "unknown").split(",")[0].trim();
     uid = "ip:" + ip;
     limit = ANON_DAILY;
+    anon = true;
   } else {
     const { data: u, error: ue } = await admin.auth.getUser(token);
     if (ue || !u?.user) return err(401, "Your EV sign-in expired. Sign in again.");
     uid = "u:" + u.user.id;
   }
+
+  if (isAudio) return await transcribe(req, uid, anon);
 
   // 2. read and check the request first, so a bad or oversized one does not use up anybody's quota
   const raw = await req.text();

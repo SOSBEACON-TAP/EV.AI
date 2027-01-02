@@ -15,6 +15,7 @@ MEET_JS = (ROOT / "chrome_extension" / "meet.js").read_text(encoding="utf-8")
 
 STUB = """
 window.__calls = [];
+if (!navigator.mediaDevices) Object.defineProperty(navigator, "mediaDevices", { value: {}, configurable: true });
 window.__saved = null;
 window.chrome = { storage: { local: { get: (k, cb) => cb({}), set: (v) => { window.__saved = v; } } },
   runtime: { lastError: null, sendMessage: (m, cb) => {
@@ -26,6 +27,9 @@ window.chrome = { storage: { local: { get: (k, cb) => cb({}), set: (v) => { wind
       else if (p.text.includes('maybe')) r = { translation: 'Perhaps the door', lang: 'Hindi', uncertain: true };
       else if (p.text.includes('Hello team')) r = { translation: 'Hello team', lang: 'English', uncertain: false };
       else r = { translation: 'T(' + p.text + ')', lang: 'Telugu', uncertain: false };
+    } else if (p.kind === 'listen') {
+      window.__listen = (window.__listen || 0) + 1; window.__lastListen = { mime: p.mime, len: (p.audio || '').length };
+      r = window.__silent ? { original: '', translation: '', lang: '', uncertain: false } : { original: 'vanakkam nanba', translation: 'Hello friend', lang: 'Tamil', uncertain: false };
     } else if (p.kind === 'math') {
       r = { topic: 'Linear equations', method: 'solver', verified: true, answer: 'x = 5', text: 'Step 1 ...',
             steps: [{ title: 'Identify the equation', math: '3x + 7 = 22', why: 'Find x.' }, { title: 'Divide by 3', math: 'x = 15/3', why: '' }] };
@@ -59,7 +63,7 @@ def ok(c, m=""):
 
 
 with sync_playwright() as pw:
-    br = pw.chromium.launch(executable_path="/usr/bin/google-chrome", headless=True, args=["--no-sandbox"])
+    br = pw.chromium.launch(executable_path="/usr/bin/google-chrome", headless=True, args=["--no-sandbox", "--autoplay-policy=no-user-gesture-required"])
     page = br.new_page(viewport={"width": 1280, "height": 900})
     page.add_init_script(STUB)
     page.goto("about:blank")
@@ -79,6 +83,7 @@ with sync_playwright() as pw:
     q("#speed").select_option("fast")
 
     # captions are not there yet: it says so
+    q("#input").select_option("captions")
     q("#on").check()
     page.wait_for_timeout(900)
     ok("can't see Meet's captions" in q("#status").inner_text(), q("#status").inner_text())
@@ -223,6 +228,43 @@ with sync_playwright() as pw:
         ok(page.evaluate("getComputedStyle(document.getElementById('selfv')).visibility") == "visible", fx + ": video tile restored")
         ok(page.evaluate("document.getElementById('selfv').style.transform") == "scaleX(-1)", fx + ": the tile's own style is back exactly")
         page.wait_for_timeout(1700)
+
+
+    # live listening: a fake "This tab + tab audio" share (a tone that starts and stops), no captions involved
+    q("#input").select_option("audio")
+    page.evaluate("""() => {
+      window.__ctxs = [];
+      navigator.mediaDevices.getDisplayMedia = async () => {
+        const ac = new AudioContext(); const dest = ac.createMediaStreamDestination(); const osc = ac.createOscillator(); const gain = ac.createGain();
+        osc.frequency.value = 220; gain.gain.value = 0; osc.connect(gain); gain.connect(dest); osc.start();
+        window.__gain = gain; window.__ac = ac;
+        const cv = document.createElement('canvas'); cv.width = 16; cv.height = 16;
+        const st = new MediaStream([...cv.captureStream(1).getVideoTracks(), ...dest.stream.getAudioTracks()]); window.__share = st; return st; }; }""")
+    q("#on").check()
+    page.wait_for_timeout(600)
+    ok("Listening" in q("#status").inner_text(), q("#status").inner_text())
+    page.evaluate("() => { window.__gain.gain.value = 0.5; }")     # someone speaks for a moment
+    page.wait_for_timeout(1400)
+    page.evaluate("() => { window.__gain.gain.value = 0; }")        # and pauses
+    page.wait_for_timeout(3500)
+    ok(page.evaluate("window.__listen || 0") >= 1, "audio pieces are sent while someone speaks")
+    ok(page.evaluate("window.__lastListen.mime").startswith("audio/webm") and page.evaluate("window.__lastListen.len") > 1500, "a real audio piece is sent")
+    ok("Hello friend" in q("#hist").inner_text() and "vanakkam nanba" in q("#hist").inner_text(), "heard speech is shown with its translation")
+    sent = page.evaluate("window.__listen")
+    page.wait_for_timeout(5500)                                       # silence: nothing more is sent
+    ok(page.evaluate("window.__listen") == sent, "silence is never sent")
+    q("#on").uncheck()
+    page.wait_for_timeout(300)
+    ok(page.evaluate("window.__share.getTracks().every(t => t.readyState === 'ended')"), "switching off stops the tab share")
+    # the person closes the share box, or shares without audio
+    page.evaluate("() => { navigator.mediaDevices.getDisplayMedia = async () => { throw new DOMException('no', 'NotAllowedError'); }; }")
+    q("#on").click(); page.wait_for_timeout(400)
+    ok(not q("#on").is_checked() and "share box" in q("#status").inner_text(), "closed share box: switches itself off with a message")
+    page.evaluate("""() => { navigator.mediaDevices.getDisplayMedia = async () => { const cv = document.createElement('canvas'); cv.width = 16; cv.height = 16; window.__share2 = cv.captureStream(1); return window.__share2; }; }""")
+    q("#on").click(); page.wait_for_timeout(400)
+    ok(not q("#on").is_checked() and "No audio" in q("#status").inner_text(), "no audio shared: says what to tick")
+    ok(page.evaluate("window.__share2.getTracks().every(t => t.readyState === 'ended')"), "a useless share is closed")
+    q("#input").select_option("captions")
 
     # a new page load never starts with consent already ticked
     page.evaluate("() => { window.chrome.storage.local.get = (k, cb) => cb({ evMeet: { consent: true, on: true } }); }")

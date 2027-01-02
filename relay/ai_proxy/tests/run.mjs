@@ -62,4 +62,16 @@ await call({ ...chat, model: "not-a-model" }); assert.equal(seen, "openai/gpt-os
 call = await load({ GROQ_API_KEY: "a", GROQ_API_KEY_2: "b", GROQ_API_KEY_3: "c", GROQ_API_KEY_4: "d", GROQ_API_KEY_5: "e", EV_PUBLISHABLE_KEY: "pub" },
   (u, o) => ({ tag: groqKey(o), status: groqKey(o) === "e" ? 200 : 429, body: "{}" }));
 r = await call(chat, { "x-ev-lane": "chat" }); assert.equal(r.status, 200); assert.deepEqual(globalThis.calls, ["a", "b", "c", "d", "e"]);
+// 8. speech to text: own quota, multipart goes to Whisper, junk is refused
+{
+  const mk = (sz) => { const f = new FormData(); f.set("file", new File([new Uint8Array(sz)], "a.webm", { type: "audio/webm" })); return f; };
+  const post = (fn, form) => fn(form, {});
+  call = await load(base, (u, o) => ({ tag: u.includes("transcriptions") ? "stt:" + groqKey(o) : "chat", status: 200, body: JSON.stringify({ text: "vanakkam", language: "tamil" }) }));
+  const send = (form) => globalThis.H(new Request("http://x/functions/v1/ai-chat/audio/transcriptions", { method: "POST", headers: { authorization: "Bearer pub" }, body: form }));
+  let a = await send(mk(5000)); assert.equal(a.status, 200); assert.equal((await a.json()).text, "vanakkam");
+  assert.equal(globalThis.calls.at(-1), "stt:g2");                       // lane 3 -> 2nd key of two
+  assert.equal((await send(mk(100))).status, 400);                        // too small to be speech
+  assert.equal((await send(mk(1_200_000))).status, 413);                  // too big
+  void post;
+}
 console.log("ai proxy OK");

@@ -1,6 +1,7 @@
 // EV Meet panel (Google Meet): live translated captions and a Math Solver, inside the meeting page.
-// Privacy: EV reads only the caption TEXT that Meet already shows on your screen (turn on Meet's captions, CC). No audio is
-// captured or recorded. Lines go to EV AI on THIS computer only (through the extension), and nothing is kept unless you save it.
+// Live translation has two inputs. "What I hear" (default): after you pick "This tab" and tick "Also share tab audio" in Chrome's
+// own share box, short pieces of the meeting's audio go to EV AI on THIS computer, which turns them into text with EV's free
+// speech service and translates them; nothing is saved. "Meet's captions": only the caption TEXT Meet shows (turn on CC) is read.
 (() => {
   if (window.__evMeet) return;
   window.__evMeet = true;
@@ -10,7 +11,7 @@
     "Indonesian", "Turkish"];
   const SPEED = { fast: { settle: 900, gap: 900 }, normal: { settle: 1500, gap: 1800 }, slow: { settle: 2600, gap: 3200 } };
   const DEF = { open: false, tab: "tr", on: false, target: "English", source: "auto", size: 22, pos: "bottom",
-    color: "#ffffff", speed: "normal", showOrig: true, showTrans: true, speak: false, voice: "", rate: 1, volume: 1, mathMode: "steps", fx: "mix", leaveFx: "snap" };
+    color: "#ffffff", speed: "normal", showOrig: true, showTrans: true, speak: false, voice: "", rate: 1, volume: 1, mathMode: "steps", fx: "mix", leaveFx: "snap", input: "audio" };
   let S = { ...DEF };
   const store = {
     load: () => new Promise((r) => { try { chrome.storage.local.get("evMeet", (v) => r((v && v.evMeet) || {})); } catch (e) { r({}); } }),
@@ -107,9 +108,10 @@
     <div class="body on" id="b_tr">
       <label><span class="n">Translate into</span><select id="target"></select></label>
       <label><span class="n">Spoken language</span><select id="source"></select></label>
+      <label><span class="n">Translate from</span><select id="input"><option value="audio">What I hear (listens to the meeting)</option><option value="captions">Meet's captions (CC)</option></select></label>
       <label><span class="n"><b>Live translation</b></span><input type="checkbox" id="on"></label>
-      <div class="note" id="status">Turn on Meet's captions (the CC button), then switch Live translation on.</div>
-      <div class="note">Only the caption text on your screen is sent, to EV on this computer. No audio is captured or recorded.</div>
+      <div class="note" id="status">Switch Live translation on. Chrome will ask to share this tab: choose "This tab" and tick "Also share tab audio".</div>
+      <div class="note" id="privnote">Listening: short pieces of the meeting's audio go to EV on this computer and on to EV's speech service to become text. Nothing is saved. Other people in the meeting are not told, so follow your meeting's rules about this.</div>
       <details><summary>Caption and voice settings</summary>
         <div class="body on" style="padding:8px 0 0">
           <label><span class="n">Caption size</span><input type="range" id="size" min="14" max="40"></label>
@@ -381,7 +383,8 @@
   }
   function syncControls() {
     $("target").value = S.target; $("source").value = S.source; $("on").checked = S.on;
-    for (const k of ["size", "color", "rate", "volume", "pos", "speed", "fx"]) $(k).value = S[k];
+    for (const k of ["size", "color", "rate", "volume", "pos", "speed", "fx", "input"]) $(k).value = S[k];
+    $("privnote").style.display = S.input === "audio" ? "" : "none";
     $("leavefx").value = S.leaveFx;
     for (const k of ["showOrig", "showTrans", "speak"]) $(k).checked = S[k];
     $("mathMode").value = S.mathMode;
@@ -409,11 +412,12 @@
   const bind = (id, key, num) => $(id).addEventListener("input", () => {
     const el = $(id); S[key] = el.type === "checkbox" ? el.checked : (num ? Number(el.value) : el.value);
     if (key === "on") { S.on ? startWatching() : stopWatching(); }
+    if (key === "input" && S.on) startWatching();
     change();
   });
   for (const [id, key, num] of [["target", "target"], ["source", "source"], ["on", "on"], ["size", "size", 1], ["pos", "pos"],
     ["color", "color"], ["speed", "speed"], ["showOrig", "showOrig"], ["showTrans", "showTrans"], ["speak", "speak"], ["voice", "voice"],
-    ["rate", "rate", 1], ["volume", "volume", 1], ["mathMode", "mathMode"], ["fx", "fx"], ["leavefx", "leaveFx"]]) bind(id, key, num);
+    ["rate", "rate", 1], ["volume", "volume", 1], ["mathMode", "mathMode"], ["fx", "fx"], ["leavefx", "leaveFx"], ["input", "input"]]) bind(id, key, num);
   $("pill").onclick = () => { S.open = !S.open; change(); };
   $("min").onclick = () => { S.open = false; change(); };
   $("t_tr").onclick = () => { S.tab = "tr"; change(); };
@@ -555,8 +559,98 @@
     if (Date.now() >= errorUntil) setStatus("Translating live…", "ok");
     pump();
   }
-  function startWatching() { stopWatching(); setStatus("Looking for Meet's captions…"); timer = setInterval(scan, 600); scan(); }
-  function stopWatching() { gen++; if (timer) clearInterval(timer); timer = null; queue.length = 0; try { speechSynthesis.cancel(); } catch (e) { /* none */ } $("cap").style.display = "none"; setStatus("Live translation is off."); }
+  // ---- "What I hear": the meeting tab's own audio, cut into short pieces at pauses, each turned into text and translated
+  const L = { stream: null, ctx: null, rec: null, iv: 0, q: [], busy: false, gen: 0 };
+  const b64 = (blob) => new Promise((res) => { const f = new FileReader(); f.onloadend = () => res(String(f.result).split(",")[1] || ""); f.onerror = () => res(""); f.readAsDataURL(blob); });
+  function stopListening() {
+    L.gen++; clearInterval(L.iv); L.iv = 0; L.q.length = 0;
+    try { if (L.rec && L.rec.state !== "inactive") { L.rec.ondataavailable = null; L.rec.onstop = null; L.rec.stop(); } } catch (e) { /* done */ }
+    L.rec = null;
+    try { if (L.stream) L.stream.getTracks().forEach((t) => { t.onended = null; t.stop(); }); } catch (e) { /* done */ }
+    L.stream = null;
+    try { if (L.ctx) L.ctx.close(); } catch (e) { /* done */ }
+    L.ctx = null;
+  }
+  async function startListening() {
+    const myGen = gen; const lg = ++L.gen;
+    setStatus("Chrome will ask to share this tab. Choose \"This tab\" and tick \"Also share tab audio\".");
+    let st;
+    try {
+      st = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 1 }, audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+        preferCurrentTab: true, selfBrowserSurface: "include", systemAudio: "include", surfaceSwitching: "exclude" });
+    } catch (e) {
+      if (myGen !== gen) return;
+      S.on = false; $("on").checked = false; store.save();
+      setStatus("Live translation is off: the share box was closed. Switch it on again, or use Meet's captions.", "warn"); return;
+    }
+    if (myGen !== gen || lg !== L.gen) { st.getTracks().forEach((t) => t.stop()); return; }
+    const at = st.getAudioTracks()[0];
+    if (!at) {
+      st.getTracks().forEach((t) => t.stop()); S.on = false; $("on").checked = false; store.save();
+      setStatus("No audio was shared. Switch it on again and tick \"Also share tab audio\" (choose \"This tab\"), or use Meet's captions.", "warn"); return;
+    }
+    L.stream = st;
+    st.getVideoTracks().forEach((t) => { t.enabled = false; });
+    at.onended = () => { if (lg === L.gen) { S.on = false; $("on").checked = false; store.save(); stopWatching(); setStatus("Sharing stopped, so live translation is off."); } };
+    const only = new MediaStream([at]);
+    const AC = window.AudioContext || window.webkitAudioContext;
+    L.ctx = new AC(); try { L.ctx.resume(); } catch (e) { /* running already */ } const an = L.ctx.createAnalyser(); an.fftSize = 1024;
+    L.ctx.createMediaStreamSource(only).connect(an);
+    const buf = new Uint8Array(an.fftSize);
+    const mime = ["audio/webm;codecs=opus", "audio/webm"].find((m) => window.MediaRecorder && MediaRecorder.isTypeSupported(m)) || "";
+    let t0 = 0, voiced = 0, lastVoice = 0;
+    const begin = () => {
+      const chunks = [], heard = { n: 0 }; voiced = 0; t0 = performance.now(); lastVoice = t0; L.heard = heard;   // each piece has its own chunks and its own loudness count
+      const rec = new MediaRecorder(only, mime ? { mimeType: mime } : undefined); L.rec = rec;
+      rec.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
+      rec.onstop = () => {
+        const keep = heard.n >= 3 && lg === L.gen;               // at least ~0.3 s of real sound, and not switched off meanwhile
+        const blob = new Blob(chunks, { type: (rec.mimeType || "audio/webm") });
+        if (keep && blob.size > 1500) { L.q.push(blob); if (L.q.length > 4) L.q.shift(); drain(); }
+      };
+      rec.start();
+    };
+    const cut = () => { try { L.rec.stop(); } catch (e) { /* already stopped */ } if (lg === L.gen) begin(); };
+    L.iv = setInterval(() => {
+      if (lg !== L.gen) return;
+      an.getByteTimeDomainData(buf);
+      let sum = 0; for (let i = 0; i < buf.length; i++) { const v = (buf[i] - 128) / 128; sum += v * v; }
+      const rms = Math.sqrt(sum / buf.length), now = performance.now();
+      let speaking = false; try { speaking = speechSynthesis.speaking; } catch (e) { /* none */ }
+      if (rms > 0.012 && !speaking) { voiced++; if (L.heard) L.heard.n++; lastVoice = now; }
+      const len = now - t0;
+      if ((len > 2500 && now - lastVoice > 450 && voiced) || len > 8000 || (!voiced && len > 4000)) cut();
+    }, 100);
+    begin();
+    setStatus("Listening to the meeting…", "ok");
+  }
+  async function drain() {
+    if (L.busy) return; L.busy = true; const lg = L.gen;
+    try {
+      while (L.q.length && lg === L.gen) {
+        const blob = L.q.shift(); const myGen = gen;
+        const audio = await b64(blob);
+        if (!audio || lg !== L.gen) continue;
+        const r = await call({ kind: "listen", audio, mime: blob.type, target: S.target, source: S.source });
+        if (myGen !== gen || lg !== L.gen) return;                    // switched off meanwhile: drop it
+        if (r.error) { setStatus(r.error, "bad"); errorUntil = Date.now() + 8000; continue; }
+        if (!r.original) continue;                                   // silence or noise
+        const sameLang = r.lang && r.lang.toLowerCase().startsWith(S.target.toLowerCase().split(" ")[0]);
+        const it = { time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }), speaker: "", original: r.original,
+          translation: r.translation, lang: r.lang || "", uncertain: !!r.uncertain };
+        history.push(it); if (history.length > 200) history.shift(); render();
+        if (!sameLang) { showCaption(it); if (S.speak) speakText(it.translation, S.target); }
+        if (Date.now() >= errorUntil) setStatus("Listening to the meeting…", "ok");
+      }
+    } finally { L.busy = false; }
+  }
+
+  function startWatching() {
+    stopWatching(); S.on = true; $("on").checked = true;
+    if (S.input === "audio") { startListening(); return; }
+    setStatus("Looking for Meet's captions…"); timer = setInterval(scan, 600); scan();
+  }
+  function stopWatching() { gen++; stopListening(); if (timer) clearInterval(timer); timer = null; queue.length = 0; try { speechSynthesis.cancel(); } catch (e) { /* none */ } $("cap").style.display = "none"; setStatus("Live translation is off."); }
 
   $("manualGo").onclick = async () => { const v = $("manual").value.trim(); if (!v) return; setStatus("Translating…"); await translateLine("", v, true); $("manual").value = ""; };
   $("manual").addEventListener("keydown", (e) => { if (e.key === "Enter") $("manualGo").click(); });

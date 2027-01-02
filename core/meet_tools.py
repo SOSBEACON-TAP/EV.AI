@@ -2,7 +2,8 @@
 core/meet_tools.py
 ------------------
 What the Chrome extension's Meet panel asks EV to do: translate a caption line, and solve a maths question.
-Works on text only; no audio is ever sent to EV. `ask_ai(prompt) -> str` is supplied by the caller (so this is testable).
+Caption lines are text only. Live listening sends short pieces of the meeting's audio to EV, which sends them on to the free AI server
+for speech-to-text; nothing is stored. `ask_ai(prompt) -> str` is supplied by the caller (so this is testable).
 """
 from __future__ import annotations
 
@@ -87,8 +88,38 @@ def solve_math(question: str, ask_ai, mode: str = "steps") -> dict:
             "steps": [{"title": s.title, "math": s.math, "why": s.why} for s in sol.steps if s.kind != "answer"]}
 
 
+def listen(audio_b64: str, mime: str, target: str, ask_ai, source: str = "", transcribe=None) -> dict:
+    """One short piece of meeting audio -> {"original", "translation", "lang", "uncertain"}; "original" is "" for silence."""
+    import base64
+    from core import stt
+    try:
+        raw = base64.b64decode(str(audio_b64 or ""), validate=True)
+    except Exception:                                                  # noqa: BLE001
+        return {"error": "Bad audio."}
+    code = {"English": "en", "Tamil": "ta", "Hindi": "hi", "Malayalam": "ml", "Telugu": "te", "Kannada": "kn", "Bengali": "bn",
+            "Marathi": "mr", "Gujarati": "gu", "Punjabi": "pa", "Urdu": "ur", "French": "fr", "Spanish": "es", "German": "de",
+            "Portuguese": "pt", "Italian": "it", "Russian": "ru", "Arabic": "ar", "Japanese": "ja", "Korean": "ko",
+            "Chinese (Simplified)": "zh", "Indonesian": "id", "Turkish": "tr"}.get(source, "")
+    r = (transcribe or stt.transcribe)(raw, mime, language=code)
+    if r.get("error"):
+        return {"error": r["error"]}
+    text = r.get("text", "")
+    if not text:
+        return {"original": "", "translation": "", "lang": "", "uncertain": False}
+    heard = r.get("language", "").title()
+    if heard and heard.lower() == target.split(" ")[0].lower():
+        return {"original": text, "translation": text, "lang": heard, "uncertain": False}
+    t = translate(text, target, ask_ai, source if source in LANGUAGES else (heard if heard in LANGUAGES else ""))
+    if t.get("error"):
+        return {"error": t["error"]}
+    return {"original": text, "translation": t["translation"], "lang": t.get("lang") or heard, "uncertain": t["uncertain"]}
+
+
 def handle(kind: str, data: dict, ask_ai) -> dict:
-    """Entry point for the bridge: kind is 'translate' or 'math'."""
+    """Entry point for the bridge: kind is 'translate', 'math' or 'listen'."""
+    if kind == "listen":
+        return listen(data.get("audio", ""), str(data.get("mime", "audio/webm")), str(data.get("target", "English")), ask_ai,
+                      str(data.get("source", "")))
     if kind == "translate":
         return translate(data.get("text", ""), str(data.get("target", "English")), ask_ai, str(data.get("source", "")))
     if kind == "math":
