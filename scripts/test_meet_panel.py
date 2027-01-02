@@ -171,6 +171,16 @@ with sync_playwright() as pw:
     page.mouse.up()
     box1 = q("#panel").bounding_box()
     ok(abs(box1["x"] - box0["x"]) > 100 and box1["y"] > box0["y"] + 50, (box0, box1))
+    # closing plays an exit animation, then the panel is really gone; opening again works
+    q("#min").click()
+    page.wait_for_timeout(60)
+    ok(q("#panel").is_visible(), "still on screen while it shrinks away")
+    page.wait_for_timeout(500)
+    ok(not q("#panel").is_visible(), "gone after the exit animation")
+    q("#pill").click()
+    page.wait_for_timeout(300)
+    ok(q("#panel").is_visible(), "opens again")
+
     # a new page load never starts with consent already ticked
     page.evaluate("() => { window.chrome.storage.local.get = (k, cb) => cb({ evMeet: { consent: true, on: true } }); }")
     page.evaluate("() => { document.getElementById('ev-meet-host').remove(); window.__evMeet = false; }")

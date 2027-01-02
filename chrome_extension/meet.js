@@ -40,7 +40,11 @@
     .panel { position: fixed; right: 14px; top: 70px; width: 372px; max-height: calc(100vh - 100px); display: none; flex-direction: column;
       background: rgba(8, 14, 24, .96); color: #dcecff; border: 1px solid #1d4f86; border-radius: 14px; overflow: hidden;
       font: 13px/1.45 "Segoe UI", system-ui, sans-serif; box-shadow: 0 12px 44px rgba(0,0,0,.6); }
-    .panel.open { display: flex; }
+    .panel.open, .panel.closing { display: flex; transform-origin: 100% 0; }
+    .panel.open { animation: evin .24s cubic-bezier(.2,.8,.3,1); }
+    .panel.closing { animation: evout .2s ease-in forwards; pointer-events: none; }
+    @keyframes evin { from { opacity: 0; transform: translateX(28px) scale(.92); } to { opacity: 1; transform: none; } }
+    @keyframes evout { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateX(28px) scale(.92); } }
     .head { display: flex; align-items: center; gap: 8px; padding: 9px 12px; background: #0d1c30; cursor: move; user-select: none; }
     .head b { letter-spacing: 3px; color: #4da3ff; font-size: 13px; flex: 1; }
     .x { all: unset; cursor: pointer; color: #8fb8c8; padding: 0 6px; font-size: 16px; }
@@ -143,7 +147,12 @@
     for (const k of ["size", "color", "rate", "volume", "pos", "speed"]) $(k).value = S[k];
     for (const k of ["showOrig", "showTrans", "speak"]) $(k).checked = S[k];
     $("mathMode").value = S.mathMode;
-    $("panel").classList.toggle("open", S.open);
+    const pn = $("panel");
+    if (S.open) { pn.classList.remove("closing"); pn.classList.add("open"); }
+    else if (pn.classList.contains("open")) {          // closing: shrink away first, then hide
+      pn.classList.remove("open"); pn.classList.add("closing");
+      setTimeout(() => pn.classList.remove("closing"), 230);
+    }
     for (const t of ["tr", "ma"]) { $("t_" + t).classList.toggle("on", S.tab === t); $("b_" + t).classList.toggle("on", S.tab === t); }
     const cap = $("cap");
     cap.style[S.pos === "top" ? "top" : "bottom"] = S.pos === "top" ? "70px" : "120px";
