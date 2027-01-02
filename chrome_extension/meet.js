@@ -10,7 +10,7 @@
     "Indonesian", "Turkish"];
   const SPEED = { fast: { settle: 900, gap: 900 }, normal: { settle: 1500, gap: 1800 }, slow: { settle: 2600, gap: 3200 } };
   const DEF = { open: false, tab: "tr", on: false, target: "English", source: "auto", size: 22, pos: "bottom",
-    color: "#ffffff", speed: "normal", showOrig: true, showTrans: true, speak: false, voice: "", rate: 1, volume: 1, mathMode: "steps", fx: "mix" };
+    color: "#ffffff", speed: "normal", showOrig: true, showTrans: true, speak: false, voice: "", rate: 1, volume: 1, mathMode: "steps", fx: "mix", leaveFx: "snap" };
   let S = { ...DEF };
   const store = {
     load: () => new Promise((r) => { try { chrome.storage.local.get("evMeet", (v) => r((v && v.evMeet) || {})); } catch (e) { r({}); } }),
@@ -116,6 +116,7 @@
           <label><span class="n">Caption position</span><select id="pos"><option value="bottom">Bottom</option><option value="top">Top</option></select></label>
           <label><span class="n">Text colour</span><input type="color" id="color"></label>
           <label><span class="n">Open / close effect</span><select id="fx"><option value="mix">Portal in, Snap out</option><option value="portal">Portal</option><option value="snap">Snap (dust)</option><option value="suit">Suit up</option><option value="simple">Simple slide</option></select></label>
+          <label><span class="n">When I leave the meeting</span><select id="leavefx"><option value="snap">Snap: I turn to dust</option><option value="portal">Portal: I step through</option><option value="suit">Suit up: I fly away</option><option value="off">Nothing</option></select></label>
           <label><span class="n">Translation speed</span><select id="speed"><option value="fast">Fast</option><option value="normal">Normal</option><option value="slow">Careful</option></select></label>
           <label><span class="n">Show original text</span><input type="checkbox" id="showOrig"></label>
           <label><span class="n">Show translated text</span><input type="checkbox" id="showTrans"></label>
@@ -165,12 +166,16 @@
   }
 
   // ---- full-screen exit effects (drawn on a canvas over the whole page) -------------------------------------------------
-  let fxRaf = 0, fxTimer = 0;
+  let fxRaf = 0, fxTimer = 0, fxEl = null, fxSaved = null;
   const rnd = (a, b) => a + Math.random() * (b - a);
   function fxCancel() {
     cancelAnimationFrame(fxRaf); clearTimeout(fxTimer); fxRaf = 0;
     const c = $("fxc"); if (c) c.style.display = "none";
-    const pn = $("panel"); if (pn) { pn.style.transform = ""; pn.style.opacity = ""; pn.style.visibility = ""; pn.style.transformOrigin = ""; }
+    const own = $("panel"); if (own) { own.style.transform = ""; own.style.opacity = ""; own.style.visibility = ""; own.style.transformOrigin = ""; }
+    if (fxEl) {                                                // the page's own element (the video tile): put back exactly what it had
+      if (fxSaved === null) fxEl.removeAttribute("style"); else fxEl.setAttribute("style", fxSaved);
+      fxEl = null;
+    }
   }
   function fxRun(ms, frame, done) {                            // calls frame(ctx, seconds) every animation frame for ms milliseconds
     const c = $("fxc"); c.width = innerWidth; c.height = innerHeight; c.style.display = "block";
@@ -206,8 +211,8 @@
   }
   const FX_MS = { snap: 2500, portal: 1800, suit: 2250 };
 
-  async function exitSnap(pn, r) {                             // "I don't feel so good": the panel turns to dust, left to right
-    const pic = await rasterize(pn, r);
+  async function exitSnap(pn, r, given) {                      // "I don't feel so good": the panel turns to dust, left to right
+    const pic = given !== undefined ? given : await rasterize(pn, r);
     const P = []; const step = 3;
     const pal = ["#0b1322", "#15233d", "#4da3ff", "#ffffff", "#2b3b5c", "#7fc4ff"];
     for (let y = 0; y < r.height; y += step) for (let x = 0; x < r.width; x += step) {
@@ -320,6 +325,40 @@
     });
   }
 
+  // ---- leaving the meeting: the person (their own video tile) turns to dust, steps through a portal, or flies away ---------
+  function visible(v) { const r = v.getBoundingClientRect(); return r.width > 40 && r.height > 40 && r.bottom > 0 && r.right > 0 && r.top < innerHeight && r.left < innerWidth && getComputedStyle(v).visibility !== "hidden"; }
+  function selfVideo() {
+    const vs = [...document.querySelectorAll("video")].filter(visible);
+    const mirrored = (v) => { const m = /matrix\(([-\d.]+)/.exec(getComputedStyle(v).transform || ""); return !!m && Number(m[1]) < 0; };
+    return vs.find((v) => v.closest("[data-self-name]")) || vs.find(mirrored) || null;
+  }
+  function snapshotVideo(v, r) {                               // the camera picture, so it can crumble into its own pixels
+    try {
+      const w = Math.ceil(r.width), h = Math.ceil(r.height), cv = document.createElement("canvas"); cv.width = w; cv.height = h;
+      const g = cv.getContext("2d"), m = /matrix\(([-\d.]+)/.exec(getComputedStyle(v).transform || "");
+      if (m && Number(m[1]) < 0) { g.translate(w, 0); g.scale(-1, 1); }
+      g.drawImage(v, 0, 0, w, h);
+      return { data: g.getImageData(0, 0, w, h).data, w, h };
+    } catch { return null; }
+  }
+  let leaving = false;
+  document.addEventListener("click", (ev) => {
+    if (leaving || !ev.isTrusted) return;
+    const b = ev.target.closest && ev.target.closest("button, [role=button]");
+    if (!b || !/leave (call|meeting)|hang up|end call/i.test((b.getAttribute("aria-label") || "") + " " + (b.getAttribute("data-tooltip") || ""))) return;
+    const kind = S.leaveFx;
+    if (!FX_MS[kind]) return;                                  // "Nothing": leave at once
+    const v = selfVideo();
+    const r = (v || document.body).getBoundingClientRect();
+    const box = v ? r : { left: innerWidth * 0.3, top: innerHeight * 0.2, width: innerWidth * 0.4, height: innerHeight * 0.6, right: innerWidth * 0.7, bottom: innerHeight * 0.8 };
+    ev.preventDefault(); ev.stopImmediatePropagation();
+    leaving = true;
+    fxCancel();
+    const el = v || document.createElement("div"); fxEl = el; fxSaved = el.getAttribute("style");
+    if (kind === "snap") exitSnap(el, box, v ? snapshotVideo(v, r) : null); else if (kind === "portal") exitPortal(el, box); else exitSuit(el, box);
+    setTimeout(() => { fxCancel(); b.click(); setTimeout(() => { leaving = false; }, 1500); }, FX_MS[kind] + 80);
+  }, true);
+
   function playExit(kind) {
     fxCancel();
     const pn = $("panel"), r = pn.getBoundingClientRect();
@@ -343,6 +382,7 @@
   function syncControls() {
     $("target").value = S.target; $("source").value = S.source; $("on").checked = S.on;
     for (const k of ["size", "color", "rate", "volume", "pos", "speed", "fx"]) $(k).value = S[k];
+    $("leavefx").value = S.leaveFx;
     for (const k of ["showOrig", "showTrans", "speak"]) $(k).checked = S[k];
     $("mathMode").value = S.mathMode;
     const pn = $("panel");
@@ -373,7 +413,7 @@
   });
   for (const [id, key, num] of [["target", "target"], ["source", "source"], ["on", "on"], ["size", "size", 1], ["pos", "pos"],
     ["color", "color"], ["speed", "speed"], ["showOrig", "showOrig"], ["showTrans", "showTrans"], ["speak", "speak"], ["voice", "voice"],
-    ["rate", "rate", 1], ["volume", "volume", 1], ["mathMode", "mathMode"], ["fx", "fx"]]) bind(id, key, num);
+    ["rate", "rate", 1], ["volume", "volume", 1], ["mathMode", "mathMode"], ["fx", "fx"], ["leavefx", "leaveFx"]]) bind(id, key, num);
   $("pill").onclick = () => { S.open = !S.open; change(); };
   $("min").onclick = () => { S.open = false; change(); };
   $("t_tr").onclick = () => { S.tab = "tr"; change(); };

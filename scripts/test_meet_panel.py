@@ -196,6 +196,34 @@ with sync_playwright() as pw:
         ok(page.evaluate("getComputedStyle(document.getElementById('ev-meet-host').shadowRoot.getElementById('panel')).opacity") == "1", fx + ": fully visible again")
     ok(page.evaluate("document.getElementById('ev-meet-host').shadowRoot.getElementById('dmap').getAttribute('scale')") in ("0", "320"), "dust filter settled")
 
+
+    # leaving the meeting: the person's own video tile plays the effect, then the real Leave button is pressed
+    page.evaluate("""() => {
+      const cv = document.createElement('canvas'); cv.width = 320; cv.height = 240;
+      const g = cv.getContext('2d'); const draw = () => { g.fillStyle = '#3a6'; g.fillRect(0, 0, 320, 240); g.fillStyle = '#fc8'; g.beginPath(); g.arc(160, 100, 50, 0, 7); g.fill(); g.fillRect(110, 150, 100, 90); requestAnimationFrame(draw); }; draw();
+      const v = document.createElement('video'); v.id = 'selfv'; v.muted = true; v.autoplay = true; v.srcObject = cv.captureStream(15);
+      v.style.cssText = 'position:fixed;left:40px;top:300px;width:320px;height:240px;transform:scaleX(-1)'; document.body.appendChild(v); v.play().catch(() => {});
+      const b = document.createElement('button'); b.id = 'leave'; b.setAttribute('aria-label', 'Leave call'); b.textContent = 'Leave'; b.style.cssText = 'position:fixed;left:600px;top:820px';
+      window.__left = 0; b.addEventListener('click', () => { window.__left++; }); document.body.appendChild(b); }""")
+    page.wait_for_timeout(400)
+    for fx, total in (("snap", 2.6), ("portal", 1.9), ("suit", 2.35), ("off", 0)):
+        q("#leavefx").select_option(fx)
+        before = page.evaluate("window.__left")
+        page.click("#leave")
+        page.wait_for_timeout(700)
+        if fx != "off":
+            ok(page.evaluate("window.__left") == before, fx + ": leaving waits for the effect")
+            ok(page.evaluate("document.getElementById('ev-meet-host').shadowRoot.getElementById('fxc').style.display === 'block'"), fx + ": effect is drawn when leaving")
+            page.screenshot(path=f"/tmp/meet_leave_{fx}.png")
+            page.wait_for_timeout(int(total * 1000))
+        else:
+            ok(page.evaluate("window.__left") == before + 1, "off: leaves at once")
+        ok(page.evaluate("window.__left") == before + 1, fx + ": the call is left exactly once")
+        ok(not page.evaluate("document.getElementById('ev-meet-host').shadowRoot.getElementById('fxc').style.display === 'block'"), fx + ": leave overlay removed")
+        ok(page.evaluate("getComputedStyle(document.getElementById('selfv')).visibility") == "visible", fx + ": video tile restored")
+        ok(page.evaluate("document.getElementById('selfv').style.transform") == "scaleX(-1)", fx + ": the tile's own style is back exactly")
+        page.wait_for_timeout(1700)
+
     # a new page load never starts with consent already ticked
     page.evaluate("() => { window.chrome.storage.local.get = (k, cb) => cb({ evMeet: { consent: true, on: true } }); }")
     page.evaluate("() => { document.getElementById('ev-meet-host').remove(); window.__evMeet = false; }")

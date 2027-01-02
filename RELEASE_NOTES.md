@@ -2,6 +2,7 @@ EV AI 1.0.80 (build 120)
 
 NEW
 - Only one EV AI can run at a time. Opening it again (or from the shortcut) brings the running copy to the front instead of starting a second one.
+- When you press Leave call in Google Meet, YOUR video tile now plays an effect before the call ends: you turn to dust (Snap), step through an orange portal (Portal), or nano armour covers you and you fly away (Suit up). Choose it in the Meet panel under "When I leave the meeting" (or Nothing).
 - The Meet panel's Snap, Portal and Suit up effects now play over the whole screen when it closes: Snap turns the panel to dust, Portal opens an orange ring it spins into, Suit up covers it in nano-tech armour and it flies away.
 
 CHANGED
