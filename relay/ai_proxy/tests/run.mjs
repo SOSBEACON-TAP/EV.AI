@@ -58,4 +58,8 @@ r = await call(chat); assert.equal(r.status, 502);
 let seen = "";
 call = await load(base, (u, o) => { seen = JSON.parse(o.body).model; return { tag: "g", status: 200, body: "{}" }; });
 await call({ ...chat, model: "not-a-model" }); assert.equal(seen, "openai/gpt-oss-120b");
+// 7. five Groq keys: the fifth is used once the first four are limited
+call = await load({ GROQ_API_KEY: "a", GROQ_API_KEY_2: "b", GROQ_API_KEY_3: "c", GROQ_API_KEY_4: "d", GROQ_API_KEY_5: "e", EV_PUBLISHABLE_KEY: "pub" },
+  (u, o) => ({ tag: groqKey(o), status: groqKey(o) === "e" ? 200 : 429, body: "{}" }));
+r = await call(chat, { "x-ev-lane": "chat" }); assert.equal(r.status, 200); assert.deepEqual(globalThis.calls, ["a", "b", "c", "d", "e"]);
 console.log("ai proxy OK");

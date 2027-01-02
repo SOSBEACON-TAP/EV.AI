@@ -16,9 +16,9 @@ const PER_MINUTE = parseInt(Deno.env.get("EV_AI_MINUTE_LIMIT") ?? "12");
 const MAX_TOKENS = parseInt(Deno.env.get("EV_AI_MAX_TOKENS") ?? "2000");
 const ANON_DAILY = parseInt(Deno.env.get("EV_AI_ANON_LIMIT") ?? "40");
 const PUBLISHABLE = Deno.env.get("EV_PUBLISHABLE_KEY") ?? ""; // the project's public key (it is public by design)
-// Up to four Groq keys (GROQ_API_KEY, GROQ_API_KEY_2, _3 and _4). Requests are spread over them, and when one is
+// Up to five Groq keys (GROQ_API_KEY, GROQ_API_KEY_2 .. _5). Requests are spread over them, and when one is
 // rate-limited or refused the next one is used at once; a key that was limited rests for a minute.
-const KEYS = ["GROQ_API_KEY", "GROQ_API_KEY_2", "GROQ_API_KEY_3", "GROQ_API_KEY_4"]
+const KEYS = ["GROQ_API_KEY", "GROQ_API_KEY_2", "GROQ_API_KEY_3", "GROQ_API_KEY_4", "GROQ_API_KEY_5"]
   .map((n) => (Deno.env.get(n) ?? "").trim()).filter(Boolean);
 // Optional backup: when every Groq key is limited or down, the request goes to Google's Gemini (free tier) instead.
 // Set the secret GEMINI_API_KEY (and optionally EV_AI_GEMINI_MODEL, e.g. a current "gemini-...-flash" model name).

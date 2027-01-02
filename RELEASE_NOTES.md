@@ -5,5 +5,6 @@ NEW
 - The Meet panel's Snap, Portal and Suit up effects now play over the whole screen when it closes: Snap turns the panel to dust, Portal opens an orange ring it spins into, Suit up covers it in nano-tech armour and it flies away.
 
 CHANGED
+- The free AI server now takes up to five Groq keys (GROQ_API_KEY and GROQ_API_KEY_2 to _5). Redeploy relay/ai_proxy/index.ts and add the new secrets to use them.
 - Closing the EV window now always hides it to the system tray. The "Minimize to the system tray when closed" setting is gone. Quit from the tray menu.
 

@@ -11,7 +11,7 @@ address, so everyone can use EV with no setup and nobody can use everything up.
 3. **Install the Supabase CLI** and log in: `supabase login`, then `supabase link --project-ref nsgoicmtsiwzftpdfjmw`.
 4. **Store the key as a secret** (typed on your own computer):
    `supabase secrets set GROQ_API_KEY=<your key>`
-   For more room you can add up to three more keys: `GROQ_API_KEY_2`, `GROQ_API_KEY_3` and `GROQ_API_KEY_4`. The server spreads requests over
+   For more room you can add up to four more keys: `GROQ_API_KEY_2` to `GROQ_API_KEY_5`. The server spreads requests over
    them and switches to the next one at once when one is rate-limited (a limited key rests for a minute). Only use keys
    you are allowed to have: Groq's terms may not allow making extra free accounts just to get around limits. Keys from
    a paid plan or your own organisation are fine.
